@@ -39,6 +39,10 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .link{background:none;color:var(--muted);font-size:18px;text-decoration:underline;padding:4px 0}
 .seg button:disabled{opacity:.3}
 #rosterDlg{align-items:flex-start;overflow-y:auto;padding-top:16px}  /* キーボードで隠れないよう上寄せ */
+.seg.wrap{flex-wrap:wrap}
+.seg.wrap button{flex:1 0 120px}
+.rf .del{flex:0 0 auto;background:#3a1f2b;color:#ff8a98;font-size:22px;border-radius:12px;padding:10px 16px}
+.rf .fixed{flex:0 0 auto;width:78px;text-align:center;color:var(--muted);font-size:16px}
 .rf{display:flex;align-items:center;gap:16px;margin:12px 0}
 .rf span{width:90px;font-size:22px;color:var(--muted)}
 .rf input{flex:1;font-size:30px;padding:12px 16px;border-radius:14px;border:2px solid #2d4a73;background:#0f1b2d;color:var(--text);-webkit-user-select:text;user-select:text;min-width:0}
@@ -109,8 +113,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 <section id="setup" class="screen active">
   <div class="card">
     <h1>🏓 卓球スコア</h1>
-    <div class="row"><label>選手1</label><div class="seg" id="segP0"></div></div>
-    <div class="row"><label>選手2</label><div class="seg" id="segP1"></div></div>
+    <div class="row"><label>選手1</label><div class="seg wrap" id="segP0"></div></div>
+    <div class="row"><label>選手2</label><div class="seg wrap" id="segP1"></div></div>
     <div class="row" style="margin:0"><label></label><button class="link" id="editBtn">✎ 選手名を編集</button></div>
     <div class="row"><label>ゲーム数</label>
       <div class="seg" id="segGames">
@@ -169,11 +173,12 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
   <h2 id="goTitle"></h2><p id="goSub"></p>
   <div class="btns"><button class="sub" id="goUndo">↶ 戻す</button><button id="goNext">次のゲームへ</button></div>
 </div></div>
-<div class="overlay" id="rosterDlg"><div class="box" style="min-width:min(640px,90vw);text-align:left">
-  <h2 style="font-size:36px;text-align:center">選手名を登録</h2>
-  <p style="text-align:center;margin-bottom:16px">4人まで登録できます</p>
-  <div id="rosterFields"></div>
-  <div class="btns" style="margin-top:22px">
+<div class="overlay" id="rosterDlg"><div class="box" style="min-width:min(680px,92vw);text-align:left">
+  <h2 style="font-size:34px;text-align:center">選手名を登録</h2>
+  <p style="text-align:center;margin-bottom:12px;font-size:20px">名前は<b>カタカナ</b>で入力してください(ひらがなは自動でカタカナになります)。<br>選手1〜4は固定、選手5以降は追加・削除できます。</p>
+  <div id="rosterFields" style="max-height:44vh;overflow-y:auto;padding-right:6px"></div>
+  <button class="link" id="rosterAdd" type="button" style="font-size:24px;margin-top:6px;color:var(--ok)">＋ 選手を追加</button>
+  <div class="btns" style="margin-top:16px">
     <button class="sub" id="rosterReset" type="button">初期値に戻す</button>
     <button class="sub" id="rosterCancel" type="button">キャンセル</button>
     <button id="rosterSave" type="button">保存</button>
@@ -187,8 +192,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v1.3.1';
-const APP_BUILD = '2026-12-19 選手名の登録ダイアログ';
+const APP_VERSION = 'v1.4.0';
+const APP_BUILD = '2026-12-19 選手の追加・削除';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
@@ -208,7 +213,7 @@ let history = [];      // 取り消し用
 function newMatch(){
   return {
     names: settings.players.map(i=>settings.roster[i]),
-    aliases: settings.players.map(i=>settings.roster[i]===DEFAULT_ROSTER[i] ? ALIASES[i] : []),
+    aliases: settings.players.map(i=>(i<FIXED_COUNT && settings.roster[i]===DEFAULT_ROSTER[i]) ? ALIASES[i] : []),
     gamesToWin: settings.gamesToWin,
     first: settings.firstServer,
     games: [],           // 終了したゲーム [[a,b],...]
@@ -481,24 +486,60 @@ function buildSetup(){
   });
   $('#h0').textContent=settings.roster[settings.players[0]]; $('#h1').textContent=settings.roster[settings.players[1]];
 }
-function openRosterDlg(){
+const FIXED_COUNT = 4;   // 選手1〜4は固定(削除不可)
+const toKata = str => str.replace(/[\u3041-\u3096]/g, c=>String.fromCharCode(c.charCodeAt(0)+0x60));
+let draft = [];          // ダイアログ内の編集中リスト [{name, orig}]
+function renderRosterFields(){
   const box=$('#rosterFields'); box.innerHTML='';
-  settings.roster.forEach((nm,idx)=>{
+  draft.forEach((d,idx)=>{
     const row=document.createElement('div'); row.className='rf';
-    row.innerHTML=`<span>選手${idx+1}</span><input type="text" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false">`;
-    row.querySelector('input').value=nm;
+    const fixed = idx<FIXED_COUNT;
+    row.innerHTML=`<span>選手${idx+1}</span><input type="text" maxlength="10" placeholder="カタカナで入力" autocomplete="off" autocapitalize="off" spellcheck="false">`
+      + (fixed ? '<em class="fixed">固定</em>' : '<button class="del" type="button">削除</button>');
+    const inp=row.querySelector('input'); inp.value=d.name;
+    inp.addEventListener('input',()=>{ d.name=inp.value; });
+    inp.addEventListener('change',()=>{ d.name=inp.value=toKata(inp.value.trim()); });   // 入力が確定したらカタカナにそろえる
+    if(!fixed) row.querySelector('.del').onclick=()=>{
+      if(!d.name.trim() || confirm(`「${d.name}」を削除しますか?`)){ draft.splice(idx,1); renderRosterFields(); }
+    };
     box.appendChild(row);
   });
+}
+function openRosterDlg(){
+  draft = settings.roster.map((name,orig)=>({name,orig}));
+  renderRosterFields();
   $('#rosterDlg').classList.add('show');
-  setTimeout(()=>{ const f=box.querySelector('input'); if(f) f.focus(); },100);
+  setTimeout(()=>{ const f=$('#rosterFields input'); if(f) f.focus(); },100);
 }
 function closeRosterDlg(){ $('#rosterDlg').classList.remove('show'); }
 $('#editBtn').onclick=openRosterDlg;
 $('#rosterCancel').onclick=closeRosterDlg;
-$('#rosterReset').onclick=()=>{ $('#rosterFields').querySelectorAll('input').forEach((el,i)=>el.value=DEFAULT_ROSTER[i]); };
+$('#rosterAdd').onclick=()=>{
+  draft.push({name:'',orig:null}); renderRosterFields();
+  const box=$('#rosterFields'); box.scrollTop=box.scrollHeight;
+  const inputs=box.querySelectorAll('input'); inputs[inputs.length-1].focus();
+};
+$('#rosterReset').onclick=()=>{
+  draft.forEach((d,i)=>{ if(i<FIXED_COUNT) d.name=DEFAULT_ROSTER[i]; });
+  renderRosterFields();
+};
 $('#rosterSave').onclick=()=>{
-  const vals=[...$('#rosterFields').querySelectorAll('input')].map((el,i)=>el.value.trim()||DEFAULT_ROSTER[i]);
-  settings.roster=vals;
+  // 空欄の追加選手は捨てる。固定の4人は空欄なら初期名に戻す。名前はカタカナにそろえる
+  const kept=[];
+  draft.forEach((d,i)=>{
+    let nm=toKata(d.name.trim());
+    if(i<FIXED_COUNT){ kept.push({name:nm||DEFAULT_ROSTER[i],orig:d.orig}); }
+    else if(nm){ kept.push({name:nm,orig:d.orig}); }
+  });
+  const map={}; kept.forEach((k,ni)=>{ if(k.orig!==null) map[k.orig]=ni; });
+  settings.roster=kept.map(k=>k.name);
+  // 選択中の選手の番号を付け替える(削除された人が選ばれていたら、別の人に差し替え)
+  const used=new Set();
+  settings.players=settings.players.map(pi=>{
+    let ni=map[pi];
+    if(ni===undefined||used.has(ni)){ ni=settings.roster.findIndex((_,k)=>!used.has(k)); }
+    used.add(ni); return ni;
+  });
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   closeRosterDlg(); buildSetup(); toast('選手名を保存しました');
 };
