@@ -111,6 +111,14 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .logtbl small{display:block;color:var(--muted);font-size:15px}
 .logtbl tr.bad td{background:#3a1f2b33}
 #logDlg{z-index:30}
+.askbox{position:fixed;left:50%;bottom:130px;transform:translateX(-50%);background:var(--panel);border:4px solid var(--warn);border-radius:28px;padding:22px 30px 18px;z-index:15;display:none;box-shadow:0 20px 60px #000a;min-width:min(640px,90vw)}
+.askbox.show{display:block}
+.askbox .q{font-size:36px;font-weight:800;text-align:center;color:var(--warn)}
+.askbox .q small{display:block;font-size:18px;color:var(--muted);font-weight:500;margin-top:4px}
+.askbox .ab{display:flex;gap:16px;margin:14px 0 12px}
+.askbox .ab button{flex:1;font-size:48px;font-weight:900;padding:22px 10px;border-radius:20px;color:#0f1b2d}
+.askbox .bar{height:8px;background:#0f1b2d;border-radius:999px;overflow:hidden}
+.askbox .bar i{display:block;height:100%;width:100%;background:var(--warn)}
 .warnbox{background:#3a2f12;border:2px solid var(--warn);border-radius:16px;padding:14px 18px;margin:0 0 16px;font-size:18px;line-height:1.6;color:#ffe9a6}
 .resume{display:flex;flex-direction:column;gap:10px;margin:0 0 16px}
 .resume button{font-size:22px;font-weight:700;padding:14px 18px;border-radius:16px;background:var(--panel2);border:2px solid var(--warn);color:var(--text);text-align:left}
@@ -220,6 +228,11 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
       <div class="tip"><button data-d="-1">−</button><span>タップ/上スワイプ +1 ・ 下スワイプ −1</span><button data-d="1">+</button></div>
     </div>
   </div>
+  <div class="askbox" id="askBox">
+    <div class="q">どっちのポイント?<small>名前を言うか、タップしてください</small></div>
+    <div class="ab"><button id="askL" type="button"></button><button id="askR" type="button"></button></div>
+    <div class="bar"><i id="askBar"></i></div>
+  </div>
   <div class="status" id="status"></div>
   <div class="heard" id="heard"></div>
 </section>
@@ -289,8 +302,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v2.8.1';
-const APP_BUILD = '2026-12-19 くん=レン・ちゃん=サラ';
+const APP_VERSION = 'v2.9.0';
+const APP_BUILD = '2026-12-19 右/左指定と「どっちのポイント?」';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const IS_STANDALONE = (navigator.standalone===true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 const SRFAIL_KEY = 'pinpon.srfail';
@@ -355,6 +368,8 @@ const sfx = (()=>{
     unlock(){ ensure(); unlockSpeech(); },
     // 得点: 明るく上がる「ピコン♪」
     up(){ tone(880,0,0.14,'sine',0.35); tone(1318.5,0.09,0.32,'sine',0.35); tone(2637,0.09,0.2,'sine',0.06); },
+    // 確認: 「どっち?」と聞き返す短い2音
+    ask(){ tone(660,0,0.12,'sine',0.25); tone(880,0.12,0.16,'sine',0.25); },
     // 減点: 柔らかく下がる「ポロン」(得点とは別の音)
     down(){ tone(392,0,0.16,'triangle',0.35); tone(261.6,0.1,0.34,'triangle',0.35); },
     // ゲーム獲得: 短いファンファーレ
@@ -416,6 +431,7 @@ function swapped(s=S){
 }
 function pointFor(i,d){
   if(S.over || S.pending!==null) return;
+  if(typeof closeAsk==='function') closeAsk();
   const nv = S.cur[i]+d;
   if(nv<0) return;
   snapshot();
@@ -1019,18 +1035,18 @@ function logVoice(e){
   if($('#logDlg').classList.contains('show')) renderLog();
 }
 function cmdLabel(c){ return c.type==='point' ? `${S?S.names[c.i]:c.i}${c.d>0?'+1':'-1'}` : c.type; }
-const REASON={ok:'✅ 実行',no:'❌ 該当なし',cool:'⏳ 連続入力で無視',state:'⏸ ゲーム終了中で無視',screen:'— 試合画面以外'};
+const REASON={ask:'❓ 誰の得点か確認',ok:'✅ 実行',no:'❌ 該当なし',cool:'⏳ 連続入力で無視',state:'⏸ ゲーム終了中で無視',screen:'— 試合画面以外'};
 const hms=t=>{ const d=new Date(t),z=n=>String(n).padStart(2,'0'); return `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
 let logOnlyNo=false;
 function renderLog(){
   const list=(logOnlyNo?VLOG.filter(e=>e.r!=='ok'):VLOG).slice(-80).reverse();
   $('#logCount').textContent=`全${VLOG.length}件 ・ 加点に使われなかった ${VLOG.filter(e=>e.r!=='ok').length}件`;
   $('#logOnlyBtn').textContent = logOnlyNo ? '全て表示' : '使われなかったものだけ';
-  $('#logRows').innerHTML = list.length ? list.map(e=>`<tr class="${e.r==='ok'?'':'bad'}"><td>${hms(e.t)}</td><td class="lt">${esc(e.h)}${e.a&&e.a.length?`<small>別候補: ${esc(e.a.join(' / '))}</small>`:''}</td><td>${REASON[e.r]||e.r}${e.c?`<small>${esc(e.c)}${e.j?'(つなぎ合わせ)':''}</small>`:''}</td></tr>`).join('') : '<tr><td colspan="3" style="text-align:center;color:var(--muted)">ログはまだありません</td></tr>';
+  $('#logRows').innerHTML = list.length ? list.map(e=>`<tr class="${e.r==='ok'?'':'bad'}"><td>${hms(e.t)}</td><td class="lt">${esc(e.h)}${e.a&&e.a.length?`<small>別候補: ${esc(e.a.join(' / '))}</small>`:''}</td><td>${REASON[e.r]||e.r}${e.c?`<small>${esc(e.c)}${e.j===2?'(確認後に確定)':e.j?'(つなぎ合わせ)':''}</small>`:''}</td></tr>`).join('') : '<tr><td colspan="3" style="text-align:center;color:var(--muted)">ログはまだありません</td></tr>';
 }
 function logText(onlyBad){
   const head=`# ピンポン 音声ログ ${APP_VERSION} ${new Date().toISOString()}\n# time\tresult\tcommand\theard\talternatives\tplayers`;
-  const rows=(onlyBad?VLOG.filter(e=>e.r!=='ok'):VLOG).map(e=>[hms(e.t),e.r,(e.c||'')+(e.j?'(joined)':''),e.h,(e.a||[]).join(' / '),e.n||''].join('\t'));
+  const rows=(onlyBad?VLOG.filter(e=>e.r!=='ok'):VLOG).map(e=>[hms(e.t),e.r,(e.c||'')+(e.j===2?'(asked)':e.j?'(joined)':''),e.h,(e.a||[]).join(' / '),e.n||''].join('\t'));
   return head+'\n'+rows.join('\n');
 }
 $('#logOpenBtn').onclick=$('#logBtn').onclick=()=>{ renderLog(); $('#logDlg').classList.add('show'); };
@@ -1069,11 +1085,56 @@ $('#logGh').onclick=()=>{
 };
 $('#logClear').onclick=()=>{ if(confirm('音声ログをすべて消しますか?')){ VLOG=[]; localStorage.removeItem(VLOG_KEY); renderLog(); } };
 
+
+/* =========================================================
+   「どっちのポイント?」確認(「ポイント」だけ聞こえたとき)
+   ========================================================= */
+let askOpen=false, askTimer=null;
+const ASK_MS=5000;
+function canAsk(now){
+  return !!S && !S.over && S.pending===null && $('#play').classList.contains('active') && (now-lastVoicePointAt>=VOICE_POINT_GAP_MS);
+}
+function openAsk(){
+  if(!S) return;
+  const L=leftIdx(), R=1-L, col=['var(--a)','var(--b)'];
+  [['#askL',L],['#askR',R]].forEach(([sel,i])=>{ const b=$(sel); b.textContent=S.names[i]; b.style.background=col[i]; b.dataset.i=i; });
+  $('#askBox').classList.add('show'); askOpen=true;
+  const bar=$('#askBar'); bar.style.transition='none'; bar.style.width='100%'; void bar.offsetWidth; bar.style.transition=`width ${ASK_MS}ms linear`; bar.style.width='0%';
+  sfx.ask();
+  clearTimeout(askTimer); askTimer=setTimeout(closeAsk,ASK_MS);
+}
+function closeAsk(){ askOpen=false; clearTimeout(askTimer); $('#askBox').classList.remove('show'); }
+function resolveAsk(i,heard){
+  const ok=runCommand({type:'point',i,d:1},heard);   // 連続入力の制限などは通常の加点と同じ
+  if(ok) closeAsk();
+  return ok;
+}
+document.querySelectorAll('#askBox .ab button').forEach(b=>b.onclick=()=>{ const i=+b.dataset.i; closeAsk(); pointFor(i,1); });
+
 /* =========================================================
    音声認識(常時待ち受け)
    ========================================================= */
 const kana = s => s.normalize('NFKC').replace(/[\u30A1-\u30F6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60))
                    .replace(/[\s、。,.!?!?ー]/g,'').toLowerCase();
+
+// 画面の右・左でも指定できる(「ポイント右」「左ポイント」)。右・左は、いま画面でその選手がいる側
+const SIDE_R=['みぎ','右','らいと','右側','みぎがわ'], SIDE_L=['ひだり','左','れふと','左側','ひだりがわ'];
+const leftIdx = ()=> swapped() ? 1 : 0;
+function wordsFor(i){
+  const base=[S.names[i], ...((S.aliases&&S.aliases[i])||[]).filter(a=>a[0]!=='~')].map(kana)
+    .filter(w=>w.length>=2||/[\u4e00-\u9fff]/.test(w)||w===kana(S.names[i]));   // かな1文字に縮む別表記は誤爆するので除外(漢字1文字は可)
+  return base.concat((i===leftIdx()?SIDE_L:SIDE_R).map(kana));
+}
+// 名前(別表記・右左を含む)だけを言ったとき、誰のことか。短い発話だけを対象にする
+function parseNameOnly(text){
+  const t=kana(text); if(!t || t.length>14) return null;
+  let best=null;
+  for(const i of [0,1]) for(const w of wordsFor(i)){ const pos=t.indexOf(w); if(pos>=0 && (best===null||pos<best.pos)) best={i,pos}; }
+  return best?best.i:null;
+}
+// 「ポイント」だけ(名前なし)かどうか。誰の得点か聞き返す対象
+const ASK_RE=/^(?:[1１一]|いち|わん)?(?:ぽいんと|みっと|みっど|とくてん|[得特徳督篤毒][点典店天亭寺]|いってん|いちてん|かうんと|ぷらす)(?:です|だよ|ね|よ|っ)?$/;
+const isAskTrigger = text => ASK_RE.test(kana(text));
 
 function parseCommand(text){
   const t = kana(text);
@@ -1096,7 +1157,7 @@ function parseCommand(text){
   const reRevPlus =new RegExp(NUM+PLUS_WORD+'(?:の|が|は|です)?$');
   let found=null;
   for(const i of [0,1]){
-    const strong=[S.names[i], ...((S.aliases&&S.aliases[i])||[]).filter(a=>a[0]!=='~')].map(kana).filter(w=>w.length>=2||/[\u4e00-\u9fff]/.test(w)||w===kana(S.names[i]));   // かな1文字に縮む別表記は誤爆するので除外(漢字1文字は可)
+    const strong=wordsFor(i);
     const weak=((S.aliases&&S.aliases[i])||[]).filter(a=>a[0]==='~').map(a=>kana(a.slice(1)));
     for(const w of weak){
       let pos=t.indexOf(w);
@@ -1204,11 +1265,24 @@ const voice = (()=>{
           if(c2){ cmd=c2; heard=all; joined=true; }
         }
         const alts=[]; for(let k=0;k<res.length;k++){ const tx=(res[k].transcript||'').trim(); if(tx && tx!==heard && !alts.includes(tx)) alts.push(tx); }
-        if(cmd){
+        // 「どっちのポイント?」を表示中は、名前(右・左)だけで確定できる
+        let askPick=null;
+        if(!cmd && askOpen){ for(const tx of [first,...alts]){ const pi=parseNameOnly(tx); if(pi!==null){ askPick=pi; heard=tx; break; } } }
+        if(askPick!==null){
+          const ok=resolveAsk(askPick,heard);
+          logVoice({h:heard,a:alts,f:!!res.isFinal,r:ok?'ok':lastRunReason,c:S?S.names[askPick]+'+1':'',j:2});
+          segs=[]; if(ok) fragBlockedUntil=now+VOICE_POINT_GAP_MS;
+          handled[r]={text:heard,time:now,final:res.isFinal};
+        } else if(cmd){
           runCommand(cmd,heard);
+          if(cmd.type==='point' && lastRunReason==='ok') closeAsk();
           logVoice({h:heard,a:alts,f:!!res.isFinal,r:lastRunReason,c:cmdLabel(cmd),j:joined?1:0});   // 加点・無視した理由を記録
           segs=[]; if(cmd.type==='point') fragBlockedUntil=now+VOICE_POINT_GAP_MS;   // 使った断片は捨てる
           handled[r]={text:heard,time:now,final:res.isFinal};
+        } else if(!cmd && isAskTrigger(first) && canAsk(now)){
+          openAsk();   // 「ポイント」だけ聞こえた → 誰の得点か聞き返す
+          handled[r]={text:first,time:now,final:!!res.isFinal};
+          if(res.isFinal) logVoice({h:first,a:alts,f:true,r:'ask',c:''});
         } else {
           if(first) $('#heard').innerHTML=`🎤 <span style="opacity:.7">「${esc(first)}」${res.isFinal?'(該当なし)':'…'}</span>`;
           if(res.isFinal){
