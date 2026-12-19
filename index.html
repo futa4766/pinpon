@@ -101,6 +101,47 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #result td,#result th{padding:8px 26px}
 #result th{color:var(--muted);font-weight:500;font-size:22px}
 .win{color:var(--ok);font-weight:800}
+
+/* ---------- 大会(トーナメント/リーグ) ---------- */
+#setup{overflow-y:auto;align-items:flex-start;justify-content:flex-start}
+#setup .card{margin:16px auto}
+.modeseg{margin:0 0 18px}
+.modeseg button{font-size:24px;font-weight:700}
+.resume{display:flex;flex-direction:column;gap:10px;margin:0 0 16px}
+.resume button{font-size:22px;font-weight:700;padding:14px 18px;border-radius:16px;background:var(--panel2);border:2px solid var(--warn);color:var(--text);text-align:left}
+.entr-tools{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 4px 148px}
+.entr-tools button{font-size:20px;padding:10px 18px;border-radius:999px;background:#0f1b2d;border:2px solid #2d4a73;color:var(--text)}
+.entr-note{margin:6px 0 0 148px;color:var(--muted);font-size:18px}
+.evbody{flex:1;overflow:auto;padding:14px 18px 8px}
+.bracket{display:flex;gap:30px;min-height:100%;align-items:stretch}
+.bcol{display:flex;flex-direction:column;min-width:250px;flex:1}
+.btitle{text-align:center;color:var(--warn);font-size:22px;font-weight:800;padding:4px 0 10px}
+.bcards{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:18px}
+.bm{background:var(--panel);border:3px solid transparent;border-radius:16px;padding:12px 14px 8px;position:relative}
+.bm.ready{cursor:pointer}
+.bm.next{border-color:var(--warn);background:var(--panel2)}
+.bm.bye{opacity:.4}
+.bm .bn{position:absolute;top:-12px;left:12px;background:#0f1b2d;font-size:15px;padding:2px 10px;border-radius:999px;color:var(--muted)}
+.br{display:flex;justify-content:space-between;gap:10px;font-size:28px;padding:5px 0}
+.br .sc{font-weight:800;min-width:30px;text-align:right}
+.br.w{color:var(--ok);font-weight:800}
+.br.l{color:var(--muted)}
+.br.tbd{color:#5d7391;font-size:22px}
+.league{display:flex;gap:26px;flex-wrap:wrap}
+.league .blk{background:var(--panel);border-radius:20px;padding:16px 20px;flex:1 1 440px}
+.league h3{margin:0 0 10px;color:var(--warn);font-size:22px}
+.league table{width:100%;border-collapse:collapse;font-size:26px}
+.league th{color:var(--muted);font-weight:500;font-size:18px;text-align:center;padding:4px 6px}
+.league td{padding:8px 6px;text-align:center}
+.league td.nm{text-align:left;font-weight:800}
+.league tr.top1 td{color:var(--warn)}
+.league tr.mrow{cursor:pointer}
+.league tr.mrow.next td{background:#ffd54a22}
+.league tr.mrow.done td{color:var(--muted)}
+.evfoot{padding:10px 18px 14px;display:flex;gap:14px;align-items:center;justify-content:center}
+.evfoot .go{flex:1;max-width:760px;font-size:30px;font-weight:800;padding:18px;border-radius:20px;background:var(--ok);color:#06231a}
+.evfoot .champ{font-size:34px;font-weight:800;color:var(--warn)}
+.evfoot .sub{font-size:22px;padding:16px 22px;border-radius:18px;background:var(--panel2);color:var(--text)}
 @media (orientation:portrait){
   .board{flex-direction:column}
   .p .score{font-size:clamp(110px,24vh,300px)}
@@ -113,14 +154,31 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 <section id="setup" class="screen active">
   <div class="card">
     <h1>🏓 卓球スコア</h1>
-    <div class="row"><label>選手1</label><div class="seg wrap" id="segP0"></div></div>
-    <div class="row"><label>選手2</label><div class="seg wrap" id="segP1"></div></div>
-    <div class="row" style="margin:0"><label></label><button class="link" id="editBtn">✎ 選手名を編集</button></div>
+    <div class="resume" id="resumeBox"></div>
+    <div class="seg modeseg" id="segMode">
+      <button data-m="single">1試合</button><button data-m="tournament">トーナメント</button><button data-m="league">リーグ戦</button>
+    </div>
+    <div id="singleOnly">
+      <div class="row"><label>選手1</label><div class="seg wrap" id="segP0"></div></div>
+      <div class="row"><label>選手2</label><div class="seg wrap" id="segP1"></div></div>
+    </div>
+    <div id="eventOnly" style="display:none">
+      <div class="row"><label>参加選手</label><div class="seg wrap" id="segEntrants"></div></div>
+      <div class="entr-tools">
+        <button id="rand4Btn" type="button">🎲 ランダムで4人</button>
+        <button id="allBtn" type="button">全員</button>
+        <button id="clearBtn" type="button">クリア</button>
+      </div>
+      <div class="entr-note" id="entrNote"></div>
+      <div class="row"><label>対戦順</label>
+        <div class="seg" id="segOrder"><button data-v="random">ランダム</button><button data-v="fixed">選んだ順</button></div></div>
+    </div>
+    <div class="row" style="margin:0"><label></label><button class="link" id="editBtn">✎ 選手名を編集・選手を追加</button></div>
     <div class="row"><label>ゲーム数</label>
       <div class="seg" id="segGames">
         <button data-v="2">3ゲーム制</button><button data-v="3">5ゲーム制</button><button data-v="4">7ゲーム制</button>
       </div></div>
-    <div class="row"><label>先にサーブ</label><div class="seg" id="segServer"></div></div>
+    <div class="row" id="serverRow"><label>先にサーブ</label><div class="seg" id="segServer"></div></div>
     <button class="big" id="startBtn">試合開始</button>
     <div class="row" style="margin:10px 0 0"><label></label><button class="link" id="ttsTestBtn">🔊 読み上げテスト</button></div>
     <div class="hint">11点先取・10-10からは2点差。サーブは2点ごと(デュース後は1点ごと)に交代します。<br>
@@ -156,12 +214,24 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
   <div class="heard" id="heard"></div>
 </section>
 
+<!-- 大会画面 -->
+<section id="event" class="screen">
+  <div class="top">
+    <button class="chip" id="evMenuBtn">☰ 設定</button>
+    <div class="title" id="evTitle"></div>
+    <button class="chip" id="evDelBtn">🗑 大会を破棄</button>
+  </div>
+  <div class="evbody" id="evBody"></div>
+  <div class="evfoot" id="evFoot"></div>
+</section>
+
 <!-- 結果 -->
 <section id="result" class="screen">
   <div class="card" style="text-align:center;width:min(980px,94vw)">
     <h1 id="resTitle"></h1>
     <table id="resTable"></table>
     <div class="btns" style="display:flex;flex-wrap:wrap;gap:16px;justify-content:center;margin-top:20px">
+      <button class="big" style="width:auto;padding:18px 40px" id="evBackBtn">📋 大会表へ</button>
       <button class="big" style="width:auto;padding:18px 40px;background:#06c755;color:#fff" id="shareBtn">📤 LINEで送る</button>
       <button class="big" style="width:auto;padding:18px 40px;background:var(--panel2);color:var(--text)" id="saveBtn">📥 画像を保存</button>
       <button class="big" style="width:auto;padding:18px 40px" id="againBtn">もう一度</button>
@@ -194,8 +264,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v1.5.0';
-const APP_BUILD = '2026-12-19 結果の画像共有(LINE)';
+const APP_VERSION = 'v2.0.0';
+const APP_BUILD = '2026-12-19 トーナメント・リーグ戦';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
@@ -206,23 +276,26 @@ const ALIASES = [
   ['ママ','まま','母','麻々','マーマ']
 ];
 const settings = Object.assign(
-  {roster:DEFAULT_ROSTER.slice(), players:[0,1], gamesToWin:3, firstServer:0, voice:true, sound:true},
+  {roster:DEFAULT_ROSTER.slice(), players:[0,1], gamesToWin:3, firstServer:0, voice:true, sound:true, mode:'single', entrants:[0,1,2,3], order:'random'},
   JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
 
 let S = null;          // 試合状態
 let history = [];      // 取り消し用
 
-function newMatch(){
-  return {
+function newMatch(opt){
+  const o = opt || {
     names: settings.players.map(i=>settings.roster[i]),
     aliases: settings.players.map(i=>(i<FIXED_COUNT && settings.roster[i]===DEFAULT_ROSTER[i]) ? ALIASES[i] : []),
-    gamesToWin: settings.gamesToWin,
-    first: settings.firstServer,
+    gamesToWin: settings.gamesToWin, first: settings.firstServer
+  };
+  return {
+    names: o.names, aliases: o.aliases, gamesToWin: o.gamesToWin, first: o.first||0,
     games: [],           // 終了したゲーム [[a,b],...]
     wins: [0,0],         // 確定済みゲーム数
     cur: [0,0],
     pending: null,       // ゲーム終了済みで「次へ」待ちの勝者
-    over: false          // 試合終了
+    over: false,         // 試合終了
+    ctx: o.ctx || null   // 大会の試合なら {mid, label}
   };
 }
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -359,6 +432,7 @@ function winsView(i){ return S.wins[i] + (S.pending===i?1:0); }
 
 function render(bumpIdx, plus){
   if(!S) return;
+  saveLive();
   if(S.over){ renderResult(); return; }
   show('play');
   const sw = swapped();
@@ -383,7 +457,7 @@ function render(bumpIdx, plus){
   lastSwap = sw;
 
   const total = S.games.length + 1;
-  $('#title').innerHTML = `第<b>${total}</b>ゲーム / ${S.gamesToWin*2-1}ゲーム制` + (isDeciding()?' ・ 最終ゲーム':'');
+  $('#title').innerHTML = (S.ctx?`<b>${esc(S.ctx.label)}</b> ・ `:'') + `第<b>${total}</b>ゲーム / ${S.gamesToWin*2-1}ゲーム制` + (isDeciding()?' ・ 最終ゲーム':'');
 
   // 状態表示
   let st='';
@@ -426,6 +500,8 @@ function renderResult(){
   }
   $('#resTable').innerHTML = h;
   prepareShare();   // 共有ボタンを押したらすぐ共有画面が開くよう、画像を先に作っておく
+  const inEv=!!S.ctx;
+  $('#evBackBtn').style.display=inEv?'':'none'; $('#againBtn').style.display=inEv?'none':''; $('#newBtn').style.display=inEv?'none':'';
 }
 const esc = s => s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -459,9 +535,13 @@ document.addEventListener('pointerdown',()=>sfx.unlock(),{once:true});
 $('#undoBtn').onclick = ()=>{ if(!undo()) toast('戻せる操作がありません'); };
 $('#goUndo').onclick = $('#resUndoBtn').onclick = ()=>undo();
 $('#goNext').onclick = nextGame;
-$('#menuBtn').onclick = ()=>{ if(confirm('試合を中断して設定に戻りますか?')) { show('setup'); } };
+$('#menuBtn').onclick = ()=>{
+  if(S && S.ctx){ if(confirm('試合を中断して大会表に戻りますか?(あとで続きから再開できます)')) { renderEvent(); } }
+  else if(confirm('試合を中断して設定に戻りますか?(あとで続きから再開できます)')) { buildSetup(); show('setup'); }
+};
 $('#againBtn').onclick = ()=>startMatch();
-$('#newBtn').onclick = ()=>show('setup');
+$('#evBackBtn').onclick = ()=>{ commitResult(); };
+$('#newBtn').onclick = ()=>{ clearLive(); buildSetup(); show('setup'); };
 
 
 /* =========================================================
@@ -556,6 +636,7 @@ $('#saveBtn').onclick=async()=>{ await saveResult(); toast('画像を保存し�
    設定画面
    ========================================================= */
 function buildSetup(){
+  buildModeUI();
   [0,1].forEach(side=>{
     const box=$('#segP'+side); box.innerHTML='';
     settings.roster.forEach((nm,idx)=>{
@@ -632,21 +713,266 @@ $('#rosterSave').onclick=()=>{
     if(ni===undefined||used.has(ni)){ ni=settings.roster.findIndex((_,k)=>!used.has(k)); }
     used.add(ni); return ni;
   });
+  settings.entrants=settings.entrants.map(i=>map[i]).filter(i=>i!==undefined);
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   closeRosterDlg(); buildSetup(); toast('選手名を保存しました');
 };
 document.querySelectorAll('#segGames button').forEach(b=>b.onclick=()=>{settings.gamesToWin=+b.dataset.v;buildSetup();});
-function startMatch(){
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+function beginMatch(){
   sfx.unlock(); syncSoundBtn();
-  S=newMatch(); history=[]; lastSwap=null; lastVoicePointAt=0;
+  history=[]; lastSwap=null; lastVoicePointAt=0;
   render();
   // 「試合開始」のタップの中で最初のサーブを読み上げる(iOSはタップ内で一度声を出すと、以降の自動読み上げも使える)
   speak(S.names[server()]+'のサーブです', 0);
   voice.enable(settings.voice);   // ユーザー操作の中で開始(iOS対策)
   requestWake();
 }
-$('#startBtn').onclick = startMatch;
+function startMatch(){
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  S=newMatch(); beginMatch();
+}
+$('#startBtn').onclick = ()=>{ if(settings.mode==='single') startMatch(); else createEvent(); };
+
+
+/* =========================================================
+   大会(トーナメント / リーグ戦)  ※データはこの端末のlocalStorageに保存
+   ========================================================= */
+const EVENT_KEY='pinpon.event.v1', LIVE_KEY='pinpon.live.v1';
+let EV = null;
+try{ EV = JSON.parse(localStorage.getItem(EVENT_KEY)||'null'); }catch(_){}
+const saveEvent=()=>{ if(EV) localStorage.setItem(EVENT_KEY,JSON.stringify(EV)); else localStorage.removeItem(EVENT_KEY); };
+function saveLive(){
+  try{
+    if(S && S.over && !S.ctx){ localStorage.removeItem(LIVE_KEY); return; }
+    if(S) localStorage.setItem(LIVE_KEY,JSON.stringify({S,history:history.slice(-80)}));
+  }catch(_){}
+}
+function clearLive(){ localStorage.removeItem(LIVE_KEY); }
+function loadLive(){ try{ return JSON.parse(localStorage.getItem(LIVE_KEY)||'null'); }catch(_){ return null; } }
+
+const shuffle = a => { a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+function seedOrder(size){ let a=[1]; while(a.length<size){ const n=a.length*2; a=a.flatMap(x=>[x,n+1-x]); } return a; }
+
+function buildEvent(type, rosterIdx){
+  const players = rosterIdx.map(i=>({
+    name: settings.roster[i],
+    alias: (i<FIXED_COUNT && settings.roster[i]===DEFAULT_ROSTER[i]) ? ALIASES[i] : []
+  }));
+  const n=players.length, matches=[];
+  const mk=(id,round,slot,a,b)=>({id,round,slot,a,b,status:'pending',winner:null,games:[],wins:[0,0],order:0});
+  let rounds=1;
+  if(type==='tournament'){
+    let size=2; while(size<n) size*=2;
+    rounds=Math.log2(size);
+    const seeds=seedOrder(size);
+    for(let r=0;r<rounds;r++){
+      const cnt=size/Math.pow(2,r+1);
+      for(let k=0;k<cnt;k++){
+        const m=mk(`r${r}s${k}`,r,k,null,null);
+        if(r===0){ const x=seeds[2*k]-1, y=seeds[2*k+1]-1; m.a=x<n?x:null; m.b=y<n?y:null; }
+        matches.push(m);
+      }
+    }
+  } else {
+    // 総当たり(サークル法で、同じ人が続けて試合しにくい順番にする)
+    let list=[...Array(n).keys()]; if(n%2) list.push(null);
+    const L=list.length; let k=0;
+    for(let r=0;r<L-1;r++){
+      for(let i=0;i<L/2;i++){
+        const a=list[i], b=list[L-1-i];
+        if(a!==null && b!==null){ matches.push(mk(`m${k++}`,r,i,a,b)); }
+      }
+      list=[list[0],list[L-1],...list.slice(1,L-1)];
+    }
+    rounds=L-1;
+  }
+  const ev={id:Date.now(),type,players,gamesToWin:settings.gamesToWin,rounds,matches,finished:false,champion:null,createdAt:Date.now()};
+  if(type==='tournament') resolveByes(ev);
+  numberMatches(ev);
+  return ev;
+}
+function findM(ev,id){ return ev.matches.find(m=>m.id===id); }
+function advance(ev,m){
+  if(ev.type!=='tournament') return;
+  if(m.round>=ev.rounds-1){ return; }
+  const nxt=findM(ev,`r${m.round+1}s${Math.floor(m.slot/2)}`);
+  if(m.slot%2===0) nxt.a=m.winner; else nxt.b=m.winner;
+}
+function resolveByes(ev){
+  ev.matches.filter(m=>m.round===0).forEach(m=>{
+    if(m.status==='pending' && ((m.a===null)!==(m.b===null))){ m.winner=m.a!==null?m.a:m.b; m.status='bye'; advance(ev,m); }
+  });
+}
+function numberMatches(ev){
+  let k=0;
+  [...ev.matches].sort((x,y)=>x.round-y.round||x.slot-y.slot).forEach(m=>{ m.order = m.status==='bye'?0:++k; });
+  ev.total=k;
+}
+function standings(ev){
+  const t=ev.players.map((p,i)=>({i,name:p.name,pl:0,w:0,l:0,gw:0,gl:0,pw:0,pl_:0}));
+  ev.matches.filter(m=>m.status==='done').forEach(m=>{
+    const A=t[m.a], B=t[m.b]; A.pl++; B.pl++;
+    if(m.winner===m.a){A.w++;B.l++;} else {B.w++;A.l++;}
+    A.gw+=m.wins[0];A.gl+=m.wins[1];B.gw+=m.wins[1];B.gl+=m.wins[0];
+    m.games.forEach(g=>{A.pw+=g[0];A.pl_+=g[1];B.pw+=g[1];B.pl_+=g[0];});
+  });
+  return t.sort((x,y)=>y.w-x.w || (y.gw-y.gl)-(x.gw-x.gl) || (y.pw-y.pl_)-(x.pw-x.pl_) || y.pw-x.pw);
+}
+function roundName(ev,r){
+  if(ev.type!=='tournament') return `第${r+1}節`;
+  const left=ev.rounds-1-r; return left===0?'決勝':left===1?'準決勝':left===2?'準々決勝':`${r+1}回戦`;
+}
+function matchLabel(ev,m){ return ev.type==='tournament' ? `${roundName(ev,m.round)} #${m.order}` : `リーグ戦 #${m.order}/${ev.total}`; }
+const readyM = m => m.status==='pending' && m.a!==null && m.b!==null;
+function nextMatch(ev){ return ev.matches.filter(readyM).sort((x,y)=>x.order-y.order)[0]||null; }
+function checkFinished(ev){
+  if(ev.type==='tournament'){
+    const f=findM(ev,`r${ev.rounds-1}s0`);
+    if(f.status==='done'){ ev.finished=true; ev.champion=ev.players[f.winner].name; }
+  } else if(ev.matches.every(m=>m.status==='done')){
+    ev.finished=true; ev.champion=standings(ev)[0].name;
+  }
+}
+
+// 設定画面から大会を作る
+function createEvent(){
+  const type=settings.mode, ids=settings.entrants.filter(i=>i<settings.roster.length);
+  const min = 2;
+  if(ids.length<min){ toast('参加選手を2人以上選んでください'); return; }
+  if(EV && !EV.finished && !confirm('進行中の大会があります。破棄して新しい大会を作りますか?')) return;
+  const ordered = settings.order==='random' ? shuffle(ids) : ids.slice();
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  EV=buildEvent(type,ordered); saveEvent(); clearLive(); S=null;
+  sfx.unlock();
+  renderEvent();
+}
+
+// 大会の1試合を始める
+function startEventMatch(mid){
+  const m=findM(EV,mid); if(!m||!readyM(m)) return;
+  const pa=EV.players[m.a], pb=EV.players[m.b];
+  S=newMatch({names:[pa.name,pb.name],aliases:[pa.alias,pb.alias],gamesToWin:EV.gamesToWin,first:0,ctx:{mid,label:matchLabel(EV,m)}});
+  beginMatch();
+}
+// 結果画面から大会表へ戻る(ここで結果を確定して表に反映)
+function commitResult(){
+  if(!S||!S.ctx||!S.over||!EV) return;
+  const m=findM(EV,S.ctx.mid); if(!m) return;
+  m.games=S.games.map(g=>g.slice()); m.wins=S.wins.slice();
+  m.winner = S.wins[0]>S.wins[1] ? m.a : m.b; m.status='done';
+  advance(EV,m); checkFinished(EV); saveEvent();
+  S=null; clearLive(); voice.enable(false);
+  renderEvent();
+  if(EV.finished) { sfx.win(); toast('🏆 大会終了!優勝は '+EV.champion); }
+}
+
+function renderEvent(){
+  if(!EV){ buildSetup(); show('setup'); return; }
+  show('event'); $('#gameOver').classList.remove('show');
+  const typeName = EV.type==='tournament'?'トーナメント':'リーグ戦';
+  const done=EV.matches.filter(m=>m.status==='done').length;
+  $('#evTitle').innerHTML=`<b>${typeName}</b> ・ ${EV.players.length}人 ・ ${EV.gamesToWin*2-1}ゲーム制 ・ ${done}/${EV.total}試合`;
+  const nxt=nextMatch(EV);
+  const nm=i=>esc(EV.players[i].name);
+  let h='';
+  if(EV.type==='tournament'){
+    h='<div class="bracket">';
+    for(let r=0;r<EV.rounds;r++){
+      h+=`<div class="bcol"><div class="btitle">${roundName(EV,r)}</div><div class="bcards">`;
+      EV.matches.filter(m=>m.round===r).sort((a,b)=>a.slot-b.slot).forEach(m=>{
+        const isN = nxt && nxt.id===m.id;
+        const row=(idx,side)=>{
+          if(idx===null) return `<div class="br tbd"><span>${m.status==='bye'?'—':'未定'}</span><span class="sc"></span></div>`;
+          const cls = m.status==='done' ? (m.winner===idx?'w':'l') : (m.status==='bye'&&m.winner===idx?'w':'');
+          const sc = m.status==='done' ? m.wins[side] : '';
+          return `<div class="br ${cls}"><span>${nm(idx)}</span><span class="sc">${sc}</span></div>`;
+        };
+        h+=`<div class="bm ${m.status==='bye'?'bye':''} ${readyM(m)?'ready':''} ${isN?'next':''}" data-mid="${m.id}">`
+          + (m.order?`<span class="bn">#${m.order}</span>`:'<span class="bn">BYE</span>')
+          + row(m.a,0)+row(m.b,1)+'</div>';
+      });
+      h+='</div></div>';
+    }
+    h+='</div>';
+  } else {
+    const st=standings(EV);
+    h='<div class="league"><div class="blk"><h3>順位表</h3><table><tr><th>順位</th><th style="text-align:left">選手</th><th>試合</th><th>勝</th><th>敗</th><th>ゲーム差</th><th>ポイント差</th></tr>';
+    st.forEach((t,k)=>{ const gd=t.gw-t.gl, pd=t.pw-t.pl_, sg=v=>(v>0?'+':'')+v;
+      h+=`<tr class="${k===0&&done>0?'top1':''}"><td>${k+1}</td><td class="nm">${esc(t.name)}</td><td>${t.pl}</td><td>${t.w}</td><td>${t.l}</td><td>${sg(gd)}</td><td>${sg(pd)}</td></tr>`; });
+    h+='</table></div><div class="blk"><h3>対戦表(上から順に対戦)</h3><table>';
+    [...EV.matches].sort((a,b)=>a.order-b.order).forEach(m=>{
+      const isN=nxt&&nxt.id===m.id;
+      const res = m.status==='done' ? `${m.wins[0]} - ${m.wins[1]}` : (isN?'▶ 次':'—');
+      h+=`<tr class="mrow ${m.status==='done'?'done':''} ${isN?'next':''}" data-mid="${m.id}"><td>#${m.order}</td><td class="nm" style="text-align:right">${nm(m.a)}</td><td>${res}</td><td class="nm">${nm(m.b)}</td></tr>`;
+    });
+    h+='</table></div></div>';
+  }
+  $('#evBody').innerHTML=h;
+  $('#evBody').querySelectorAll('[data-mid]').forEach(el=>el.onclick=()=>{
+    const m=findM(EV,el.dataset.mid); if(!readyM(m)) return;
+    if(confirm(`${matchLabel(EV,m)}:${EV.players[m.a].name} vs ${EV.players[m.b].name} を始めますか?`)) startEventMatch(m.id);
+  });
+  const foot=$('#evFoot'); foot.innerHTML='';
+  const live=loadLive();
+  if(EV.finished){
+    foot.innerHTML=`<div class="champ">🏆 優勝: ${esc(EV.champion)}</div><button class="sub" id="evNew">新しい大会を作る</button>`;
+    $('#evNew').onclick=()=>{ buildSetup(); show('setup'); };
+  } else if(live && live.S && live.S.ctx && !live.S.over){
+    foot.innerHTML=`<button class="go" id="evGo">▶ 中断した試合を再開: ${esc(live.S.names[0])} vs ${esc(live.S.names[1])}(${live.S.wins[0]}-${live.S.wins[1]})</button>`;
+    $('#evGo').onclick=()=>resumeLive();
+  } else if(nxt){
+    foot.innerHTML=`<button class="go" id="evGo">▶ 次の試合 ${esc(matchLabel(EV,nxt))}:${nm(nxt.a)} vs ${nm(nxt.b)}</button>`;
+    $('#evGo').onclick=()=>startEventMatch(nxt.id);
+  }
+}
+$('#evMenuBtn').onclick=()=>{ buildSetup(); show('setup'); };
+$('#evDelBtn').onclick=()=>{ if(EV && confirm('この大会の記録をすべて削除します。よろしいですか?')){ EV=null; saveEvent(); clearLive(); buildSetup(); show('setup'); } };
+
+function resumeLive(){
+  const l=loadLive(); if(!l||!l.S) return;
+  S=l.S; history=l.history||[]; lastSwap=null; lastVoicePointAt=0;
+  sfx.unlock(); syncSoundBtn(); render();
+  if(!S.over) voice.enable(settings.voice);
+  requestWake();
+}
+
+// 設定画面: モード切替・参加選手・再開ボタン
+function buildModeUI(){
+  const m=settings.mode, ev=(m!=='single');
+  document.querySelectorAll('#segMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  $('#singleOnly').style.display=ev?'none':''; $('#serverRow').style.display=ev?'none':''; $('#eventOnly').style.display=ev?'':'none';
+  $('#startBtn').textContent = ev ? (m==='tournament'?'トーナメントを作成':'リーグ戦を作成') : '試合開始';
+  if(ev){
+    const box=$('#segEntrants'); box.innerHTML='';
+    settings.roster.forEach((nm,idx)=>{
+      const b=document.createElement('button'); b.textContent=nm; b.className=settings.entrants.includes(idx)?'on':'';
+      b.onclick=()=>{ const k=settings.entrants.indexOf(idx); if(k>=0) settings.entrants.splice(k,1); else settings.entrants.push(idx); buildModeUI(); };
+      box.appendChild(b);
+    });
+    const n=settings.entrants.length;
+    const games = m==='tournament' ? `試合数 ${Math.max(0,n-1)}` : `試合数 ${n*(n-1)/2}`;
+    $('#entrNote').textContent = n<2 ? '2人以上選んでください' : `${n}人 ・ ${games}`;
+    document.querySelectorAll('#segOrder button').forEach(b=>b.classList.toggle('on',b.dataset.v===settings.order));
+  }
+  // 再開ボタン
+  const rb=$('#resumeBox'); rb.innerHTML='';
+  const live=loadLive();
+  if(live&&live.S&&(!live.S.over||live.S.ctx)){
+    const bt=document.createElement('button');
+    bt.textContent=`▶ 中断した試合を再開: ${live.S.names[0]} vs ${live.S.names[1]}(${live.S.wins[0]}-${live.S.wins[1]}、${live.S.cur[0]}-${live.S.cur[1]})`;
+    bt.onclick=()=>resumeLive(); rb.appendChild(bt);
+  }
+  if(EV){
+    const bt=document.createElement('button'), done=EV.matches.filter(x=>x.status==='done').length;
+    bt.textContent=`📋 ${EV.finished?'大会結果を見る':'進行中の大会を開く'}: ${EV.type==='tournament'?'トーナメント':'リーグ戦'}・${EV.players.length}人(${done}/${EV.total}試合)`;
+    bt.onclick=()=>renderEvent(); rb.appendChild(bt);
+  }
+}
+document.querySelectorAll('#segMode button').forEach(b=>b.onclick=()=>{ settings.mode=b.dataset.m; localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings)); buildSetup(); });
+document.querySelectorAll('#segOrder button').forEach(b=>b.onclick=()=>{ settings.order=b.dataset.v; buildModeUI(); });
+$('#rand4Btn').onclick=()=>{ settings.entrants=shuffle([...settings.roster.keys()]).slice(0,4).sort((a,b)=>a-b); buildModeUI(); };
+$('#allBtn').onclick=()=>{ settings.entrants=[...settings.roster.keys()]; buildModeUI(); };
+$('#clearBtn').onclick=()=>{ settings.entrants=[]; buildModeUI(); };
 
 /* =========================================================
    音声認識(常時待ち受け)
@@ -822,7 +1148,7 @@ $('#ttsTestBtn').onclick=()=>{ sfx.unlock(); speak(settings.roster[settings.play
 buildSetup();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 // テスト用に公開
-window.__pinpon = {prepareShare, get S(){return S}, pointFor, nextGame, undo, parseCommand, server, swapped};
+window.__pinpon = {prepareShare, get EV(){return EV}, createEvent, startEventMatch, commitResult, nextMatch:()=>nextMatch(EV), standings:()=>standings(EV), resumeLive, get S(){return S}, pointFor, nextGame, undo, parseCommand, server, swapped};
 </script>
 </body>
 </html>
