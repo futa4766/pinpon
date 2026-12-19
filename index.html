@@ -253,7 +253,7 @@ function speak(text){
     u.onend=done; u.onerror=done;
     speechSynthesis.cancel();
     setTimeout(()=>speechSynthesis.speak(u),450);   // 「ピコン」の後に続けて話す
-    speaking=true; setTimeout(()=>{ if(!speechSynthesis.speaking) speaking=false; },4000);
+    speaking=true; setTimeout(()=>{ if(!speechSynthesis.speaking) speaking=false; },3000);
   }catch(_){}
 }
 const syncSoundBtn=()=>{ $('#soundBtn').textContent = settings.sound ? '🔊' : '🔇'; };
