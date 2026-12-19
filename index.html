@@ -289,15 +289,15 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v2.6.0';
-const APP_BUILD = '2026-12-19 ログ分析で聞き間違いを追加';
+const APP_VERSION = 'v2.6.1';
+const APP_BUILD = '2026-12-19 ログ分析(土皿・と皿を追加)';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const IS_STANDALONE = (navigator.standalone===true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 const SRFAIL_KEY = 'pinpon.srfail';
 const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
 const ALIASES = [
-  ['サラ','さら','紗良','沙羅','沙良','紗羅','紗来','沙来','皿','あら','アラ','さあ','サア','たら','タラ','鱈','したら','あらさ','沙螺','紗蘭','紗楽','咲良'],
+  ['サラ','さら','紗良','沙羅','沙良','紗羅','紗来','沙来','皿','あら','アラ','さあ','サア','たら','タラ','鱈','したら','あらさ','土皿','と皿','ど皿','沙螺','紗蘭','紗楽','咲良'],
   ['パパ','ぱぱ','父','爸','パパ'],
   ['レン','れん','てん','天','えん','円','縁','園','蓮','連','恋','廉','錬','練','煉','簾','憐','漣','蓮','レーン'],
   ['ママ','まま','母','麻々','マーマ']
