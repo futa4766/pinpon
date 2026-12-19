@@ -37,8 +37,12 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .seg button.on{background:var(--panel2);border-color:var(--warn);color:var(--text);font-weight:700}
 .big{width:100%;margin-top:26px;font-size:32px;font-weight:800;padding:20px;border-radius:20px;background:var(--ok);color:#06231a}
 .link{background:none;color:var(--muted);font-size:18px;text-decoration:underline;padding:4px 0}
-#rosterInputs input{min-width:0;width:100%;font-size:22px;padding:10px;border-radius:12px;border:2px solid #2d4a73;background:#0f1b2d;color:var(--text);text-align:center;-webkit-user-select:text;user-select:text}
 .seg button:disabled{opacity:.3}
+#rosterDlg{align-items:flex-start;overflow-y:auto;padding-top:16px}  /* キーボードで隠れないよう上寄せ */
+.rf{display:flex;align-items:center;gap:16px;margin:12px 0}
+.rf span{width:90px;font-size:22px;color:var(--muted)}
+.rf input{flex:1;font-size:30px;padding:12px 16px;border-radius:14px;border:2px solid #2d4a73;background:#0f1b2d;color:var(--text);-webkit-user-select:text;user-select:text;min-width:0}
+.rf input:focus{outline:none;border-color:var(--warn)}
 .hint{color:var(--muted);font-size:16px;margin-top:14px;line-height:1.6}
 
 /* ---------- 試合 ---------- */
@@ -108,9 +112,6 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
     <div class="row"><label>選手1</label><div class="seg" id="segP0"></div></div>
     <div class="row"><label>選手2</label><div class="seg" id="segP1"></div></div>
     <div class="row" style="margin:0"><label></label><button class="link" id="editBtn">✎ 選手名を編集</button></div>
-    <div id="rosterEdit" style="display:none">
-      <div class="row"><label>登録選手</label><div class="seg" id="rosterInputs"></div></div>
-    </div>
     <div class="row"><label>ゲーム数</label>
       <div class="seg" id="segGames">
         <button data-v="2">3ゲーム制</button><button data-v="3">5ゲーム制</button><button data-v="4">7ゲーム制</button>
@@ -168,6 +169,16 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
   <h2 id="goTitle"></h2><p id="goSub"></p>
   <div class="btns"><button class="sub" id="goUndo">↶ 戻す</button><button id="goNext">次のゲームへ</button></div>
 </div></div>
+<div class="overlay" id="rosterDlg"><div class="box" style="min-width:min(640px,90vw);text-align:left">
+  <h2 style="font-size:36px;text-align:center">選手名を登録</h2>
+  <p style="text-align:center;margin-bottom:16px">4人まで登録できます</p>
+  <div id="rosterFields"></div>
+  <div class="btns" style="margin-top:22px">
+    <button class="sub" id="rosterReset" type="button">初期値に戻す</button>
+    <button class="sub" id="rosterCancel" type="button">キャンセル</button>
+    <button id="rosterSave" type="button">保存</button>
+  </div>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -176,8 +187,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v1.3.0';
-const APP_BUILD = '2026-12-19 音声の自動復帰';
+const APP_VERSION = 'v1.3.1';
+const APP_BUILD = '2026-12-19 選手名の登録ダイアログ';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
@@ -470,23 +481,26 @@ function buildSetup(){
   });
   $('#h0').textContent=settings.roster[settings.players[0]]; $('#h1').textContent=settings.roster[settings.players[1]];
 }
-function buildRosterEdit(){
-  const box=$('#rosterInputs'); box.innerHTML='';
+function openRosterDlg(){
+  const box=$('#rosterFields'); box.innerHTML='';
   settings.roster.forEach((nm,idx)=>{
-    const inp=document.createElement('input'); inp.type='text'; inp.maxLength=8; inp.value=nm;
-    inp.addEventListener('input',()=>{
-      settings.roster[idx]=inp.value.trim()||DEFAULT_ROSTER[idx];
-      // 入力中のフォーカスを保つため、ボタンの文字だけ更新する
-      ['#segP0','#segP1'].forEach(sel=>$(sel).children[idx].textContent=settings.roster[idx]);
-      [0,1].forEach(i=>$('#segServer').children[i].textContent=settings.roster[settings.players[i]]);
-      $('#h0').textContent=settings.roster[settings.players[0]]; $('#h1').textContent=settings.roster[settings.players[1]];
-    });
-    box.appendChild(inp);
+    const row=document.createElement('div'); row.className='rf';
+    row.innerHTML=`<span>選手${idx+1}</span><input type="text" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false">`;
+    row.querySelector('input').value=nm;
+    box.appendChild(row);
   });
+  $('#rosterDlg').classList.add('show');
+  setTimeout(()=>{ const f=box.querySelector('input'); if(f) f.focus(); },100);
 }
-$('#editBtn').onclick=()=>{
-  const el=$('#rosterEdit'); const open=el.style.display==='none';
-  el.style.display=open?'block':'none'; if(open) buildRosterEdit();
+function closeRosterDlg(){ $('#rosterDlg').classList.remove('show'); }
+$('#editBtn').onclick=openRosterDlg;
+$('#rosterCancel').onclick=closeRosterDlg;
+$('#rosterReset').onclick=()=>{ $('#rosterFields').querySelectorAll('input').forEach((el,i)=>el.value=DEFAULT_ROSTER[i]); };
+$('#rosterSave').onclick=()=>{
+  const vals=[...$('#rosterFields').querySelectorAll('input')].map((el,i)=>el.value.trim()||DEFAULT_ROSTER[i]);
+  settings.roster=vals;
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  closeRosterDlg(); buildSetup(); toast('選手名を保存しました');
 };
 document.querySelectorAll('#segGames button').forEach(b=>b.onclick=()=>{settings.gamesToWin=+b.dataset.v;buildSetup();});
 function startMatch(){
