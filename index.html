@@ -321,8 +321,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v3.0.1';
-const APP_BUILD = '2026-12-19 ボタンの連続入力を3秒無視';
+const APP_VERSION = 'v3.1.0';
+const APP_BUILD = '2026-12-19 「点」の聞き取りを強化';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const IS_STANDALONE = (navigator.standalone===true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 const SRFAIL_KEY = 'pinpon.srfail';
@@ -332,7 +332,7 @@ const ALIASES = [
   ['サラ','さら','紗良','沙羅','沙良','紗羅','紗来','沙来','皿','あら','アラ','さあ','サア','たら','タラ','鱈','したら','あらさ','土皿','と皿','ど皿','ちゃん','沙螺','紗蘭','紗楽','咲良'],
   ['パパ','ぱぱ','父','爸','アパ','~パ'],   // ~ で始まるものは「パのポイント」のように、助詞(の/が/は)を挟む形だけで使う弱い別表記
   ['レン','れん','てん','天','えん','円','縁','園','蓮','連','恋','廉','錬','練','煉','簾','憐','漣','レーン',
-   '弁','便','辨','べん','ぺん','例','れみ','どれん','玄関','げんかん','麺','めん','ライン','LINE','くん','君'],
+   '弁','便','辨','べん','ぺん','例','れみ','どれん','玄関','げんかん','麺','めん','ライン','LINE','くん','君','~店'],
   ['ママ','まま','母','麻々','マーマ']
 ];
 const settings = Object.assign(
@@ -1228,7 +1228,7 @@ function parseNameOnly(text){
   return best?best.i:null;
 }
 // 「ポイント」だけ(名前なし)かどうか。誰の得点か聞き返す対象
-const ASK_RE=/^(?:[1１一]|いち|わん)?(?:ぽいんと|みっと|みっど|とくてん|[得特徳督篤毒][点典店天亭寺]|いってん|いちてん|かうんと|ぷらす)(?:です|だよ|ね|よ|っ)?$/;
+const ASK_RE=/^(?:[0０]点|(?:[1１一]|いち|わん)?(?:ぽいんと|みっと|みっど|とくてん|[得特徳督篤毒][点典店天亭寺展転添殿伝電貼]|いってん|いちてん|かうんと|ぷらす))(?:です|だよ|ね|よ|っ)?$/;
 const isAskTrigger = text => ASK_RE.test(kana(text));
 
 function parseCommand(text){
@@ -1241,10 +1241,11 @@ function parseCommand(text){
   //     「サラが買った本の点数は?」「パパの得点はいくつ?」→ 無視(名前と合図が離れている・質問など)
   const HONOR='(?:ちゃん|くん|さん|君|様)?', LINK='(?:の|が|は)?';
   const NUM='(?:[1１一]|いち|ひとつ|わん)?';
-  const PLUS_WORD='(?:とくてん|[得特徳督篤毒][点典店天亭寺]|てん|点|天|いってん|いちてん|ぽいんと|みっと|みっど|かうんと|ぷらす|＋|\\+|行って|言って|いって|逝って|突然(?![でのに])|とって(?![くきけこ]))';
+  const PLUS_WORD='(?:とくてん|[得特徳督篤毒][点典店天亭寺展転添殿伝電貼]|てん|点|天|いってん|いちてん|ぽいんと|みっと|みっど|かうんと|ぷらす|＋|\\+|行って|言って|いって|逝って|突然(?![でのに])|とって(?![くきけこ]))';
   const NOT_AFTER='(?!は|が|を|数|すう|目|め|いくつ|なに|何)';   // 「得点は?」「1点目」「得点数」などの会話は除く
   const MINUS_WORD='(?:まいなす|ひく|引く|げんてん|減点|へらす|減らす|ひとつもどす)';
   const reMinus=new RegExp('^'+HONOR+LINK+NUM+MINUS_WORD);
+  const reSingle=new RegExp('^'+HONOR+LINK+'(?:とく|[得特徳督篤毒])$');   // 「点」が聞き取れず「蓮徳」「れんとく」で終わった場合(「特に」「得意」などは文が続くので対象外)
   const rePlus =new RegExp('^'+HONOR+LINK+NUM+PLUS_WORD+NOT_AFTER);
   // 逆順(「ポイントサラ」「特典パパ」「ポイントはサラ」)も同じ扱い。合図の直後に名前が来るとき。
   const reWeakPlus=new RegExp('^(?:の|が|は)?'+NUM+PLUS_WORD+NOT_AFTER);   // 弱い別表記(1文字)は、合図の直前だけで使う
@@ -1266,7 +1267,7 @@ function parseCommand(text){
       let pos=t.indexOf(w);
       while(pos>=0){
         const tail=t.slice(pos+w.length);
-        let d = reMinus.test(tail) ? -1 : rePlus.test(tail) ? 1 : 0, start=pos;
+        let d = reMinus.test(tail) ? -1 : (rePlus.test(tail)||reSingle.test(tail)) ? 1 : 0, start=pos;
         if(!d && !/^に/.test(tail)){   // 「ポイントさらに頑張ろう」の「さらに」を名前と取り違えない
           const head=t.slice(0,pos);
           let m=reRevMinus.exec(head);
@@ -1374,7 +1375,7 @@ const voice = (()=>{
           logVoice({h:heard,a:alts,f:!!res.isFinal,r:lastRunReason,c:cmdLabel(cmd),j:joined?1:0});   // 加点・無視した理由を記録
           segs=[]; if(cmd.type==='point') fragBlockedUntil=now+VOICE_POINT_GAP_MS;   // 使った断片は捨てる
           handled[r]={text:heard,time:now,final:res.isFinal};
-        } else if(!cmd && isAskTrigger(first) && canAsk(now)){
+        } else if(!cmd && [first,...alts].some(isAskTrigger) && canAsk(now)){
           openAsk();   // 「ポイント」だけ聞こえた → 誰の得点か聞き返す
           handled[r]={text:first,time:now,final:!!res.isFinal};
           if(res.isFinal) logVoice({h:first,a:alts,f:true,r:'ask',c:''});
