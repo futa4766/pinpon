@@ -321,8 +321,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v3.0.0';
-const APP_BUILD = '2026-12-19 Bluetoothボタン対応';
+const APP_VERSION = 'v3.0.1';
+const APP_BUILD = '2026-12-19 ボタンの連続入力を3秒無視';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const IS_STANDALONE = (navigator.standalone===true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 const SRFAIL_KEY = 'pinpon.srfail';
@@ -1144,16 +1144,21 @@ function keySide(e){
   if(ids.some(k=>settings.keys.right.includes(k))) return 'right';
   return null;
 }
+const PAD_GAP_MS=3000;   // ボタンの連続入力を無視する時間(取り消しは対象外)
 function padPress(side){
   const now=Date.now();
   if($('#play').classList.contains('active') && S){
-    if(S.pending!==null){ nextGame(); lastPad=null; return; }            // ゲーム終了の表示中は、どちらのボタンでも「次へ」
     if(S.over) return;
-    if(lastPad && lastPad.side!==side && now-lastPad.t<600){ undo(); lastPad=null; toast('↶ 両方のボタンで取り消し'); return; }   // 両方を同時に押すと取り消し
+    // 両方のボタンを0.6秒以内に押すと、直前の得点を取り消す(3秒の制限の対象外)
+    if(lastPad && lastPad.kind==='point' && lastPad.side!==side && now-lastPad.t<600){ undo(); lastPad=null; toast('↶ 両方のボタンで取り消し'); return; }
+    // 3秒以内の連続入力は無視(ボタンの押しすぎ・チャタリング対策)
+    if(lastPad && now-lastPad.t<PAD_GAP_MS){ return; }
+    if(S.pending!==null){ nextGame(); lastPad={side,t:now,kind:'next'}; return; }   // ゲーム終了の表示中は、どちらのボタンでも「次へ」
     const idx = side==='left' ? leftIdx() : 1-leftIdx();
-    pointFor(idx,1); lastPad={side,t:now};
+    pointFor(idx,1); lastPad={side,t:now,kind:'point'};
   } else if($('#event').classList.contains('active') && EV && !EV.finished){
-    const nxt=nextMatch(EV); if(nxt) startEventMatch(nxt.id);             // 大会表では「次の試合を開始」
+    if(lastPad && now-lastPad.t<PAD_GAP_MS) return;
+    const nxt=nextMatch(EV); if(nxt){ lastPad={side,t:now,kind:'start'}; startEventMatch(nxt.id); }   // 大会表では「次の試合を開始」
   }
 }
 function padDialogOpen(){ return ['#rosterDlg','#logDlg'].some(sel=>$(sel).classList.contains('show')); }
@@ -1198,7 +1203,7 @@ $('#padToggle').onclick=()=>{ settings.pad=!settings.pad; localStorage.setItem(S
 function buildPadUI(){
   $('#padToggle').textContent = settings.pad ? '✅ ボタン操作 ON' : '⬜ ボタン操作 OFF';
   $('#padToggle').classList.toggle('on',settings.pad);
-  $('#padNote').textContent = `左: ${padText(settings.keys.left)}  /  右: ${padText(settings.keys.right)}  (両方を同時に押すと取り消し)`;
+  $('#padNote').textContent = `左: ${padText(settings.keys.left)}  /  右: ${padText(settings.keys.right)}  (3秒以内の連続は無視・両方を同時に押すと取り消し)`;
 }
 
 /* =========================================================
