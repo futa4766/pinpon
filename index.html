@@ -431,7 +431,7 @@ function parseCommand(text){
   if(!best) return null;
   // 誤動作防止: 名前だけでは反応させず、「得点」「1点」「カウント」などの言葉とセットのときだけ反応する
   const minus = /まいなす|ひく|引く|げんてん|減点|へらす|減らす|ひとつもどす/.test(t);
-  const plus  = /とくてん|得点|てん|点|いってん|いちてん|ぽいんと|かうんと|ぷらす|＋|\+/.test(t);
+  const plus  = /とくてん|[得特徳督篤毒]点|[得特徳督篤毒]典|てん|点|いってん|いちてん|ぽいんと|かうんと|ぷらす|＋|\+/.test(t);
   if(minus) return {type:'point', i:best.i, d:-1};
   if(plus)  return {type:'point', i:best.i, d:1};
   return null;
