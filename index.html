@@ -176,6 +176,13 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 const $ = s => document.querySelector(s);
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
+// 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
+const ALIASES = [
+  ['サラ','さら','紗良','沙羅','沙良','紗羅','紗来','沙来','皿','沙螺','紗蘭','紗楽','咲良'],
+  ['パパ','ぱぱ','父','爸','パパ'],
+  ['レン','れん','蓮','連','恋','廉','錬','練','煉','簾','憐','漣','蓮','レーン'],
+  ['ママ','まま','母','麻々','マーマ']
+];
 const settings = Object.assign(
   {roster:DEFAULT_ROSTER.slice(), players:[0,1], gamesToWin:3, firstServer:0, voice:true, sound:true},
   JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
@@ -186,6 +193,7 @@ let history = [];      // 取り消し用
 function newMatch(){
   return {
     names: settings.players.map(i=>settings.roster[i]),
+    aliases: settings.players.map(i=>settings.roster[i]===DEFAULT_ROSTER[i] ? ALIASES[i] : []),
     gamesToWin: settings.gamesToWin,
     first: settings.firstServer,
     games: [],           // 終了したゲーム [[a,b],...]
@@ -460,13 +468,14 @@ function parseCommand(text){
   const t = kana(text);
   if(/とりけし|取り消し|取消|もどす|戻す|もどして|戻して|アンドゥ|あんどぅ|undo/.test(t)) return {type:'undo'};
   if(/つぎのげ|次のげ|つぎへ|次へ|ねくすと/.test(t)) return {type:'next'};
-  // 選手名
+  // 選手名(漢字・かな・カナの別表記も同じ人として扱う)
   let best=null;
   for(const i of [0,1]){
-    const n = kana(S.names[i]);
-    if(!n) continue;
-    const pos = t.indexOf(n);
-    if(pos>=0 && (best===null || pos<best.pos)) best={i,pos};
+    const words=[S.names[i], ...((S.aliases&&S.aliases[i])||[])].map(kana).filter(Boolean);
+    for(const w of words){
+      const pos=t.indexOf(w);
+      if(pos>=0 && (best===null || pos<best.pos)) best={i,pos};
+    }
   }
   if(!best) return null;
   // 誤動作防止: 名前だけでは反応させず、「得点」「1点」「カウント」などの言葉とセットのときだけ反応する
