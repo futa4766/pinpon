@@ -288,7 +288,11 @@ function pointFor(i,d){
   const w = gameWinner(S.cur);
   if(w!==null) S.pending = w;
   if(d>0){ sfx.up(); if(w!==null) sfx.win(); } else sfx.down();
-  if(d>0 && w===null && server()!==svBefore) speak('サーブ交代です。'+S.names[server()]+'のサーブ');
+  if(d>0 && w===null){
+    // 得点のたびに、だれのサーブかを読み上げる(交代したときは「サーブ交代です」を付ける)
+    const sv=server();
+    speak((sv!==svBefore ? 'サーブ交代です。' : '')+S.names[sv]+'のサーブです');
+  }
   render(i, d>0);
 }
 function nextGame(){
