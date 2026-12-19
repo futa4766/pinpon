@@ -118,7 +118,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
     <div class="row"><label>先にサーブ</label><div class="seg" id="segServer"></div></div>
     <button class="big" id="startBtn">試合開始</button>
     <div class="hint">11点先取・10-10からは2点差。サーブは2点ごと(デュース後は1点ごと)に交代します。<br>
-      音声: 「<span id="h0">サラ</span>」「<span id="h1">パパ</span>」で+1 / 「マイナス」付きで-1 / 「取り消し」で戻す / 「次のゲーム」で進む</div>
+      音声: 「<span id="h0">サラ</span>得点」「<span id="h1">パパ</span>1点」のように<b>名前+得点/1点</b>で+1 / 「名前マイナス」で-1 / 「取り消し」で戻す / 「次のゲーム」で進む</div>
   </div>
 </section>
 
@@ -429,8 +429,12 @@ function parseCommand(text){
     if(pos>=0 && (best===null || pos<best.pos)) best={i,pos};
   }
   if(!best) return null;
-  const minus = /まいなす|マイナス|ひく|引く|げんてん|減点|へらす|減らす|ひとつもどす|-|−/.test(t);
-  return {type:'point', i:best.i, d: minus?-1:1};
+  // 誤動作防止: 名前だけでは反応させず、「得点」「1点」「カウント」などの言葉とセットのときだけ反応する
+  const minus = /まいなす|ひく|引く|げんてん|減点|へらす|減らす|ひとつもどす/.test(t);
+  const plus  = /とくてん|得点|てん|点|いってん|いちてん|ぽいんと|かうんと|ぷらす|＋|\+/.test(t);
+  if(minus) return {type:'point', i:best.i, d:-1};
+  if(plus)  return {type:'point', i:best.i, d:1};
+  return null;
 }
 
 function runCommand(c, heard){
