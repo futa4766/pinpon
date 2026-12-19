@@ -289,8 +289,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v2.4.0';
-const APP_BUILD = '2026-12-19 逆順の言い方に対応';
+const APP_VERSION = 'v2.5.0';
+const APP_BUILD = '2026-12-19 区切れ目をつなぎ合わせて認識';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const IS_STANDALONE = (navigator.standalone===true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 const SRFAIL_KEY = 'pinpon.srfail';
@@ -1025,11 +1025,11 @@ function renderLog(){
   const list=(logOnlyNo?VLOG.filter(e=>e.r!=='ok'):VLOG).slice(-80).reverse();
   $('#logCount').textContent=`全${VLOG.length}件 ・ 加点に使われなかった ${VLOG.filter(e=>e.r!=='ok').length}件`;
   $('#logOnlyBtn').textContent = logOnlyNo ? '全て表示' : '使われなかったものだけ';
-  $('#logRows').innerHTML = list.length ? list.map(e=>`<tr class="${e.r==='ok'?'':'bad'}"><td>${hms(e.t)}</td><td class="lt">${esc(e.h)}${e.a&&e.a.length?`<small>別候補: ${esc(e.a.join(' / '))}</small>`:''}</td><td>${REASON[e.r]||e.r}${e.c?`<small>${esc(e.c)}</small>`:''}</td></tr>`).join('') : '<tr><td colspan="3" style="text-align:center;color:var(--muted)">ログはまだありません</td></tr>';
+  $('#logRows').innerHTML = list.length ? list.map(e=>`<tr class="${e.r==='ok'?'':'bad'}"><td>${hms(e.t)}</td><td class="lt">${esc(e.h)}${e.a&&e.a.length?`<small>別候補: ${esc(e.a.join(' / '))}</small>`:''}</td><td>${REASON[e.r]||e.r}${e.c?`<small>${esc(e.c)}${e.j?'(つなぎ合わせ)':''}</small>`:''}</td></tr>`).join('') : '<tr><td colspan="3" style="text-align:center;color:var(--muted)">ログはまだありません</td></tr>';
 }
 function logText(onlyBad){
   const head=`# ピンポン 音声ログ ${APP_VERSION} ${new Date().toISOString()}\n# time\tresult\tcommand\theard\talternatives\tplayers`;
-  const rows=(onlyBad?VLOG.filter(e=>e.r!=='ok'):VLOG).map(e=>[hms(e.t),e.r,e.c||'',e.h,(e.a||[]).join(' / '),e.n||''].join('\t'));
+  const rows=(onlyBad?VLOG.filter(e=>e.r!=='ok'):VLOG).map(e=>[hms(e.t),e.r,(e.c||'')+(e.j?'(joined)':''),e.h,(e.a||[]).join(' / '),e.n||''].join('\t'));
   return head+'\n'+rows.join('\n');
 }
 $('#logOpenBtn').onclick=$('#logBtn').onclick=()=>{ renderLog(); $('#logDlg').classList.add('show'); };
@@ -1141,6 +1141,16 @@ function setHeard(h,act){ $('#heard').innerHTML = `🎤 「${esc(h)}」 → <b>$
 const voice = (()=>{
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec=null, want=false, running=false, handled={}, failCount=0, restartTimer=null, lastChange=Date.now(), stallTimer=null;
+  // 区切れ目対策: 認識結果が「特典」「パパ」のように別々に届いても、直近の断片をつなげて判定する
+  let segs=[], fragBlockedUntil=0;
+  const SEG_WINDOW_MS=3500, SEG_MAX=3;   // つなげるのは直近3.5秒・最大3断片まで(無関係な会話を巻き込まないため)
+  function addSeg(r,text,fin,now){
+    if(!text || now<fragBlockedUntil) return;   // 加点した直後(連続入力の無視期間)の繰り返しの言葉は断片として扱わない
+    segs=segs.filter(x=>now-x.time<=SEG_WINDOW_MS);
+    const cur=[...segs].reverse().find(x=>x.key===r && !x.final);
+    if(cur){ cur.text=text; cur.final=fin; cur.time=now; } else segs.push({key:r,text,final:fin,time:now});
+    if(segs.length>SEG_MAX) segs=segs.slice(-SEG_MAX);
+  }
   const btn=$('#micBtn'), label=$('#micLabel');
   // 状態: on(聞き取り中) / wait(再接続中) / stalled(止まった→タップで再開) / off / err
   function ui(state){
@@ -1157,7 +1167,7 @@ const voice = (()=>{
     rec = new SR();
     const me = rec;
     rec.lang='ja-JP'; rec.continuous=true; rec.interimResults=true; rec.maxAlternatives=3;
-    rec.onstart=()=>{ if(rec!==me) return; running=true; lastChange=Date.now(); handled={}; ui('on'); failCount=0; clearTimeout(stallTimer); };
+    rec.onstart=()=>{ if(rec!==me) return; running=true; lastChange=Date.now(); handled={}; segs=[]; ui('on'); failCount=0; clearTimeout(stallTimer); };
     // iOS Safari と Chrome では results の並びの扱いが違う(認識のたびに添字が0に戻る場合がある)ため、
     // 添字だけで「処理済み」を判断せず、添字ごとに処理した文言と時刻を覚えて重複だけを除く。
     rec.onresult=e=>{
@@ -1173,12 +1183,19 @@ const voice = (()=>{
           if(same){ if(res.isFinal) h.final=true; continue; }   // 同じ発話の続き/確定 → 無視
           delete handled[r];                                    // 別の発話 → 新規として処理
         }
-        let cmd=null, heard=first;
+        let cmd=null, heard=first, joined=false;
         for(let k=0;k<res.length && !cmd;k++){ heard=res[k].transcript; cmd=parseCommand(heard); }
+        addSeg(r,first,!!res.isFinal,now);
+        if(!cmd && segs.length>1){   // 単独では合図にならない → 直近の断片をつなげて判定(例: 「特典」+「パパ」)
+          const all=segs.map(x=>x.text).join('');
+          const c2=parseCommand(all);
+          if(c2){ cmd=c2; heard=all; joined=true; }
+        }
         const alts=[]; for(let k=0;k<res.length;k++){ const tx=(res[k].transcript||'').trim(); if(tx && tx!==heard && !alts.includes(tx)) alts.push(tx); }
         if(cmd){
           runCommand(cmd,heard);
-          logVoice({h:heard,a:alts,f:!!res.isFinal,r:lastRunReason,c:cmdLabel(cmd)});   // 加点・無視した理由を記録
+          logVoice({h:heard,a:alts,f:!!res.isFinal,r:lastRunReason,c:cmdLabel(cmd),j:joined?1:0});   // 加点・無視した理由を記録
+          segs=[]; if(cmd.type==='point') fragBlockedUntil=now+VOICE_POINT_GAP_MS;   // 使った断片は捨てる
           handled[r]={text:heard,time:now,final:res.isFinal};
         } else {
           if(first) $('#heard').innerHTML=`🎤 <span style="opacity:.7">「${esc(first)}」${res.isFinal?'(該当なし)':'…'}</span>`;
