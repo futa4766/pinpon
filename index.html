@@ -117,8 +117,10 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
       </div></div>
     <div class="row"><label>先にサーブ</label><div class="seg" id="segServer"></div></div>
     <button class="big" id="startBtn">試合開始</button>
+    <div class="row" style="margin:10px 0 0"><label></label><button class="link" id="ttsTestBtn">🔊 読み上げテスト</button></div>
     <div class="hint">11点先取・10-10からは2点差。サーブは2点ごと(デュース後は1点ごと)に交代します。<br>
       音声: 「<span id="h0">サラ</span>得点」「<span id="h1">パパ</span>1点」のように<b>名前+得点/1点</b>で+1 / 「名前マイナス」で-1 / 「取り消し」で戻す / 「次のゲーム」で進む</div>
+    <div class="hint" style="text-align:right;opacity:.7;margin-top:8px" id="ver"></div>
   </div>
 </section>
 
@@ -174,6 +176,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
+const APP_VERSION = 'v1.1.0';
+const APP_BUILD = '2026-12-19 読み上げ(iOS対応)版';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
@@ -229,7 +233,7 @@ const sfx = (()=>{
     o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+dur+0.05);
   }
   return {
-    unlock: ensure,
+    unlock(){ ensure(); unlockSpeech(); },
     // 得点: 明るく上がる「ピコン♪」
     up(){ tone(880,0,0.14,'sine',0.35); tone(1318.5,0.09,0.32,'sine',0.35); tone(2637,0.09,0.2,'sine',0.06); },
     // 減点: 柔らかく下がる「ポロン」(得点とは別の音)
@@ -240,6 +244,17 @@ const sfx = (()=>{
 })();
 
 /* 音声読み上げ(「サーブ交代です」)。読み上げ中はマイクの認識結果を無視して、自分の声で誤動作しないようにする */
+
+// iOS Safari は、ユーザーのタップ操作の中で一度「話す」を実行しておかないと、
+// 後から(音声認識の結果などタップ以外のきっかけで)読み上げようとしても無音になる。
+let speechUnlocked=false;
+function unlockSpeech(){
+  if(speechUnlocked || !('speechSynthesis' in window)) return;
+  try{
+    const u=new SpeechSynthesisUtterance('　'); u.volume=0; u.lang='ja-JP';
+    speechSynthesis.speak(u); speechUnlocked=true;
+  }catch(_){}
+}
 let speaking=false;
 function speak(text){
   if(!settings.sound || !('speechSynthesis' in window)) return;
@@ -606,6 +621,8 @@ async function requestWake(){ try{ if('wakeLock' in navigator && !wake){ wake=aw
 /* =========================================================
    起動
    ========================================================= */
+$('#ver').textContent = APP_VERSION+' ・ '+APP_BUILD;
+$('#ttsTestBtn').onclick=()=>{ sfx.unlock(); speak(settings.roster[settings.players[settings.firstServer]]+'のサーブです'); };
 buildSetup();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 // テスト用に公開
