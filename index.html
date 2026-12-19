@@ -180,7 +180,7 @@ const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 const ALIASES = [
   ['サラ','さら','紗良','沙羅','沙良','紗羅','紗来','沙来','皿','あら','アラ','さあ','サア','さー','たら','タラ','鱈','沙螺','紗蘭','紗楽','咲良'],
   ['パパ','ぱぱ','父','爸','パパ'],
-  ['レン','れん','蓮','連','恋','廉','錬','練','煉','簾','憐','漣','蓮','レーン'],
+  ['レン','れん','てん','天','蓮','連','恋','廉','錬','練','煉','簾','憐','漣','蓮','レーン'],
   ['ママ','まま','母','麻々','マーマ']
 ];
 const settings = Object.assign(
@@ -468,19 +468,22 @@ function parseCommand(text){
   const t = kana(text);
   if(/とりけし|取り消し|取消|もどす|戻す|もどして|戻して|アンドゥ|あんどぅ|undo/.test(t)) return {type:'undo'};
   if(/つぎのげ|次のげ|つぎへ|次へ|ねくすと/.test(t)) return {type:'next'};
-  // 選手名(漢字・かな・カナの別表記も同じ人として扱う)
+  // 選手名(漢字・かな・カナの別表記も同じ人として扱う)。「れんくん」「さらちゃん」のように敬称が付いていてもよい。
   let best=null;
   for(const i of [0,1]){
     const words=[S.names[i], ...((S.aliases&&S.aliases[i])||[])].map(kana).filter(Boolean);
     for(const w of words){
       const pos=t.indexOf(w);
-      if(pos>=0 && (best===null || pos<best.pos)) best={i,pos};
+      if(pos>=0 && (best===null || pos<best.pos || (pos===best.pos && w.length>best.len))) best={i,pos,len:w.length};
     }
   }
   if(!best) return null;
+  // 名前として使った部分は取り除き、残りに「得点」などの合図があるかを見る
+  // (別表記「てん」が「とくてん」「いってん」の中の「てん」と取り違えられないようにするため)
+  const rest = t.slice(0,best.pos)+' '+t.slice(best.pos+best.len);
   // 誤動作防止: 名前だけでは反応させず、「得点」「1点」「カウント」などの言葉とセットのときだけ反応する
-  const minus = /まいなす|ひく|引く|げんてん|減点|へらす|減らす|ひとつもどす/.test(t);
-  const plus  = /とくてん|[得特徳督篤毒]点|[得特徳督篤毒]典|てん|点|いってん|いちてん|ぽいんと|かうんと|ぷらす|＋|\+/.test(t);
+  const minus = /まいなす|ひく|引く|げんてん|減点|へらす|減らす|ひとつもどす/.test(rest);
+  const plus  = /とくてん|[得特徳督篤毒]点|[得特徳督篤毒]典|てん|点|いってん|いちてん|ぽいんと|かうんと|ぷらす|＋|\+/.test(rest);
   if(minus) return {type:'point', i:best.i, d:-1};
   if(plus)  return {type:'point', i:best.i, d:1};
   return null;
