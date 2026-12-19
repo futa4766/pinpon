@@ -420,7 +420,7 @@ function setHeard(h,act){ $('#heard').innerHTML = `🎤 「${esc(h)}」 → <b>$
 
 const voice = (()=>{
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec=null, want=false, handledUpTo=0, lastCmdAt=0, failCount=0;
+  let rec=null, want=false, handled={}, lastCmdAt=0, failCount=0;
   const btn=$('#micBtn'), label=$('#micLabel');
   function ui(state){ // on / off / err
     btn.classList.toggle('on',state==='on'); btn.classList.toggle('err',state==='err');
@@ -429,22 +429,33 @@ const voice = (()=>{
   function create(){
     rec = new SR();
     rec.lang='ja-JP'; rec.continuous=true; rec.interimResults=true; rec.maxAlternatives=3;
-    rec.onstart=()=>{ handledUpTo=0; ui('on'); failCount=0; };
+    rec.onstart=()=>{ handled={}; ui('on'); failCount=0; };
+    // iOS Safari と Chrome では results の並びの扱いが違う(認識のたびに添字が0に戻る場合がある)ため、
+    // 添字だけで「処理済み」を判断せず、添字ごとに処理した文言と時刻を覚えて重複だけを除く。
     rec.onresult=e=>{
+      const now=Date.now();
       for(let r=e.resultIndex; r<e.results.length; r++){
-        if(r<handledUpTo) continue;
         const res=e.results[r];
-        let cmd=null, heard='';
+        const first=(res[0].transcript||'').trim();
+        const h=handled[r];
+        if(h){
+          const same = h.final ? (now-h.time<1500 && kana(first)===kana(h.text))
+                             : (now-h.time<3000 && kana(first).startsWith(kana(h.text)));
+          if(same){ if(res.isFinal) h.final=true; continue; }   // 同じ発話の続き/確定 → 無視
+          delete handled[r];                                    // 別の発話 → 新規として処理
+        }
+        let cmd=null, heard=first;
         for(let k=0;k<res.length && !cmd;k++){ heard=res[k].transcript; cmd=parseCommand(heard); }
         if(cmd){
-          const now=Date.now();
-          if(now-lastCmdAt>600){ if(runCommand(cmd,heard)) lastCmdAt=now; }
-          handledUpTo=r+1;
-        } else if(res.isFinal){
-          if(res[0].transcript.trim()) $('#heard').innerHTML=`🎤 「${esc(res[0].transcript)}」(該当なし)`;
-          handledUpTo=r+1;
+          runCommand(cmd,heard);
+          handled[r]={text:heard,time:now,final:res.isFinal};
+        } else {
+          if(first) $('#heard').innerHTML=`🎤 <span style="opacity:.7">「${esc(first)}」${res.isFinal?'(該当なし)':'…'}</span>`;
+          if(res.isFinal) handled[r]={text:first,time:now,final:true};
         }
       }
+      // 古い添字の掃除
+      for(const k of Object.keys(handled)) if(+k>=e.results.length) delete handled[k];
     };
     rec.onerror=e=>{
       if(e.error==='not-allowed'||e.error==='service-not-allowed'){ want=false; ui('err'); toast('マイクの許可が必要です'); }
