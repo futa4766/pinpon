@@ -289,15 +289,15 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v2.5.0';
-const APP_BUILD = '2026-12-19 区切れ目をつなぎ合わせて認識';
+const APP_VERSION = 'v2.6.0';
+const APP_BUILD = '2026-12-19 ログ分析で聞き間違いを追加';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const IS_STANDALONE = (navigator.standalone===true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 const SRFAIL_KEY = 'pinpon.srfail';
 const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
 const ALIASES = [
-  ['サラ','さら','紗良','沙羅','沙良','紗羅','紗来','沙来','皿','あら','アラ','さあ','サア','たら','タラ','鱈','沙螺','紗蘭','紗楽','咲良'],
+  ['サラ','さら','紗良','沙羅','沙良','紗羅','紗来','沙来','皿','あら','アラ','さあ','サア','たら','タラ','鱈','したら','あらさ','沙螺','紗蘭','紗楽','咲良'],
   ['パパ','ぱぱ','父','爸','パパ'],
   ['レン','れん','てん','天','えん','円','縁','園','蓮','連','恋','廉','錬','練','煉','簾','憐','漣','蓮','レーン'],
   ['ママ','まま','母','麻々','マーマ']
@@ -1054,9 +1054,9 @@ function ghIssueUrl(){
   const title=`音声ログ ${new Date().toLocaleDateString('ja-JP')} ${APP_VERSION}`;
   const bad=VLOG.filter(e=>e.r!=='ok');
   let lines=[], url='';
-  const mk=ls=>`https://github.com/${GH_REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent('```\n'+ls.join('\n')+'\n```\n(加点に使われなかった直近の言葉。形式: 時刻|結果|聞こえた言葉|別候補)')}`;
+  const mk=ls=>`https://github.com/${GH_REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent('```\n'+ls.join('\n')+'\n```\n(加点に使われなかった直近の言葉。形式: 時刻|結果|聞こえた言葉|別候補|試合の選手)')}`;
   for(let i=bad.length-1;i>=0;i--){
-    const e=bad[i], line=`${hms(e.t)}|${e.r}|${e.h}|${(e.a||[]).join('/')}`;
+    const e=bad[i], line=`${hms(e.t)}|${e.r}|${e.h}|${(e.a||[]).join('/')}|${e.n||''}`;
     const t=mk([line,...lines]); if(t.length>7000) break; lines=[line,...lines]; url=t;
   }
   return {url:url||mk(['(ログなし)']), n:lines.length, total:bad.length};
@@ -1083,7 +1083,7 @@ function parseCommand(text){
   //     「サラが買った本の点数は?」「パパの得点はいくつ?」→ 無視(名前と合図が離れている・質問など)
   const HONOR='(?:ちゃん|くん|さん|君|様)?', LINK='(?:の|が|は)?';
   const NUM='(?:[1１一]|いち|ひとつ|わん)?';
-  const PLUS_WORD='(?:とくてん|[得特徳督篤毒]点|[得特徳督篤毒]典|てん|点|いってん|いちてん|ぽいんと|かうんと|ぷらす|＋|\\+|行って|いって|逝って)';
+  const PLUS_WORD='(?:とくてん|[得特徳督篤毒]点|[得特徳督篤毒]典|てん|点|天|いってん|いちてん|ぽいんと|みっと|みっど|かうんと|ぷらす|＋|\\+|行って|いって|逝って)';
   const NOT_AFTER='(?!は|が|を|数|すう|目|め|いくつ|なに|何)';   // 「得点は?」「1点目」「得点数」などの会話は除く
   const MINUS_WORD='(?:まいなす|ひく|引く|げんてん|減点|へらす|減らす|ひとつもどす)';
   const reMinus=new RegExp('^'+HONOR+LINK+NUM+MINUS_WORD);
