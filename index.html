@@ -1093,7 +1093,7 @@ function parseCommand(text){
   const reRevPlus =new RegExp(NUM+PLUS_WORD+LINK+'$');
   let found=null;
   for(const i of [0,1]){
-    const words=[S.names[i], ...((S.aliases&&S.aliases[i])||[])].map(kana).filter(w=>w.length>=2||w===kana(S.names[i]));   // 1文字に縮む別表記は誤爆するので除外
+    const words=[S.names[i], ...((S.aliases&&S.aliases[i])||[])].map(kana).filter(w=>w.length>=2||/[\u4e00-\u9fff]/.test(w)||w===kana(S.names[i]));   // かな1文字に縮む別表記は誤爆するので除外(漢字1文字は可)
     for(const w of words){
       let pos=t.indexOf(w);
       while(pos>=0){
