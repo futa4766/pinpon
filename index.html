@@ -264,8 +264,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v2.0.0';
-const APP_BUILD = '2026-12-19 トーナメント・リーグ戦';
+const APP_VERSION = 'v2.1.0';
+const APP_BUILD = '2026-12-19 会話中の誤反応を抑制';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
@@ -984,25 +984,30 @@ function parseCommand(text){
   const t = kana(text);
   if(/とりけし|取り消し|取消|もどす|戻す|もどして|戻して|アンドゥ|あんどぅ|undo/.test(t)) return {type:'undo'};
   if(/つぎのげ|次のげ|つぎへ|次へ|ねくすと/.test(t)) return {type:'next'};
-  // 選手名(漢字・かな・カナの別表記も同じ人として扱う)。「れんくん」「さらちゃん」のように敬称が付いていてもよい。
-  let best=null;
+  // 選手名(漢字・かな・カナの別表記も同じ人として扱う)の「すぐあと」に、得点の合図が続くときだけ反応する。
+  // 例: 「サラ得点」「サラちゃんの得点」「パパが1点」「今のはサラポイントだね」→ 反応 /
+  //     「サラが買った本の点数は?」「パパの得点はいくつ?」→ 無視(名前と合図が離れている・質問など)
+  const HONOR='(?:ちゃん|くん|さん|君|様)?', LINK='(?:の|が|は)?';
+  const NUM='(?:[1１一]|いち|ひとつ|わん)?';
+  const PLUS_WORD='(?:とくてん|[得特徳督篤毒]点|[得特徳督篤毒]典|てん|点|いってん|いちてん|ぽいんと|かうんと|ぷらす|＋|\\+|行って|いって|逝って)';
+  const NOT_AFTER='(?!は|が|を|数|すう|目|め|いくつ|なに|何)';   // 「得点は?」「1点目」「得点数」などの会話は除く
+  const MINUS_WORD='(?:まいなす|ひく|引く|げんてん|減点|へらす|減らす|ひとつもどす)';
+  const reMinus=new RegExp('^'+HONOR+LINK+NUM+MINUS_WORD);
+  const rePlus =new RegExp('^'+HONOR+LINK+NUM+PLUS_WORD+NOT_AFTER);
+  let found=null;
   for(const i of [0,1]){
     const words=[S.names[i], ...((S.aliases&&S.aliases[i])||[])].map(kana).filter(Boolean);
     for(const w of words){
-      const pos=t.indexOf(w);
-      if(pos>=0 && (best===null || pos<best.pos || (pos===best.pos && w.length>best.len))) best={i,pos,len:w.length};
+      let pos=t.indexOf(w);
+      while(pos>=0){
+        const tail=t.slice(pos+w.length);
+        const d = reMinus.test(tail) ? -1 : rePlus.test(tail) ? 1 : 0;
+        if(d && (found===null || pos<found.pos)) found={i,pos,d};
+        pos=t.indexOf(w,pos+1);
+      }
     }
   }
-  if(!best) return null;
-  // 名前として使った部分は取り除き、残りに「得点」などの合図があるかを見る
-  // (別表記「てん」が「とくてん」「いってん」の中の「てん」と取り違えられないようにするため)
-  const rest = t.slice(0,best.pos)+' '+t.slice(best.pos+best.len);
-  // 誤動作防止: 名前だけでは反応させず、「得点」「1点」「カウント」などの言葉とセットのときだけ反応する
-  const minus = /まいなす|ひく|引く|げんてん|減点|へらす|減らす|ひとつもどす/.test(rest);
-  const plus  = /とくてん|[得特徳督篤毒]点|[得特徳督篤毒]典|てん|点|いってん|いちてん|行って|いって|逝って|ぽいんと|かうんと|ぷらす|＋|\+/.test(rest);
-  if(minus) return {type:'point', i:best.i, d:-1};
-  if(plus)  return {type:'point', i:best.i, d:1};
-  return null;
+  return found ? {type:'point', i:found.i, d:found.d} : null;
 }
 
 const VOICE_POINT_GAP_MS = 3500;
