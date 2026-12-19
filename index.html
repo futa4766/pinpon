@@ -289,15 +289,15 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v2.3.0';
-const APP_BUILD = '2026-12-19 音声ログ';
+const APP_VERSION = 'v2.4.0';
+const APP_BUILD = '2026-12-19 逆順の言い方に対応';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const IS_STANDALONE = (navigator.standalone===true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 const SRFAIL_KEY = 'pinpon.srfail';
 const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
 const ALIASES = [
-  ['サラ','さら','紗良','沙羅','沙良','紗羅','紗来','沙来','皿','あら','アラ','さあ','サア','さー','たら','タラ','鱈','沙螺','紗蘭','紗楽','咲良'],
+  ['サラ','さら','紗良','沙羅','沙良','紗羅','紗来','沙来','皿','あら','アラ','さあ','サア','たら','タラ','鱈','沙螺','紗蘭','紗楽','咲良'],
   ['パパ','ぱぱ','父','爸','パパ'],
   ['レン','れん','てん','天','えん','円','縁','園','蓮','連','恋','廉','錬','練','煉','簾','憐','漣','蓮','レーン'],
   ['ママ','まま','母','麻々','マーマ']
@@ -1088,15 +1088,24 @@ function parseCommand(text){
   const MINUS_WORD='(?:まいなす|ひく|引く|げんてん|減点|へらす|減らす|ひとつもどす)';
   const reMinus=new RegExp('^'+HONOR+LINK+NUM+MINUS_WORD);
   const rePlus =new RegExp('^'+HONOR+LINK+NUM+PLUS_WORD+NOT_AFTER);
+  // 逆順(「ポイントサラ」「特典パパ」「ポイントはサラ」)も同じ扱い。合図の直後に名前が来るとき。
+  const reRevMinus=new RegExp(MINUS_WORD+LINK+'$');
+  const reRevPlus =new RegExp(NUM+PLUS_WORD+LINK+'$');
   let found=null;
   for(const i of [0,1]){
-    const words=[S.names[i], ...((S.aliases&&S.aliases[i])||[])].map(kana).filter(Boolean);
+    const words=[S.names[i], ...((S.aliases&&S.aliases[i])||[])].map(kana).filter(w=>w.length>=2||w===kana(S.names[i]));   // 1文字に縮む別表記は誤爆するので除外
     for(const w of words){
       let pos=t.indexOf(w);
       while(pos>=0){
         const tail=t.slice(pos+w.length);
-        const d = reMinus.test(tail) ? -1 : rePlus.test(tail) ? 1 : 0;
-        if(d && (found===null || pos<found.pos)) found={i,pos,d};
+        let d = reMinus.test(tail) ? -1 : rePlus.test(tail) ? 1 : 0, start=pos;
+        if(!d && !/^に/.test(tail)){   // 「ポイントさらに頑張ろう」の「さらに」を名前と取り違えない
+          const head=t.slice(0,pos);
+          let m=reRevMinus.exec(head);
+          if(m){ d=-1; start=m.index; }
+          else if((m=reRevPlus.exec(head))){ d=1; start=m.index; }
+        }
+        if(d && (found===null || start<found.pos)) found={i,pos:start,d};
         pos=t.indexOf(w,pos+1);
       }
     }
