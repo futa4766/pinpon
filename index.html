@@ -176,8 +176,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v1.2.0';
-const APP_BUILD = '2026-12-19 開始時にサーブ読み上げ';
+const APP_VERSION = 'v1.3.0';
+const APP_BUILD = '2026-12-19 音声の自動復帰';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
@@ -255,7 +255,6 @@ function unlockSpeech(){
     speechSynthesis.speak(u); speechUnlocked=true;
   }catch(_){}
 }
-let speaking=false;
 function speak(text, delay=450){
   if(!settings.sound || !('speechSynthesis' in window)) return;
   try{
@@ -263,13 +262,15 @@ function speak(text, delay=450){
     u.lang='ja-JP'; u.rate=1.0; u.volume=1;
     const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.replace('_','-').startsWith('ja'));
     if(v) u.voice=v;
-    u.onstart=()=>{ speaking=true; };
-    const done=()=>setTimeout(()=>{ speaking=false; },500);
+    // iOSは読み上げ(音声出力)を始めるとマイクの認識が止まることがあるため、
+    // 読み上げが終わったら音声認識を張り直して、試合中ずっと聞き取れる状態に戻す。
+    let fin=false;
+    const done=()=>{ if(fin) return; fin=true; setTimeout(()=>voice.restart('tts'),350); };
     u.onend=done; u.onerror=done;
     speechSynthesis.cancel();
     if(delay>0) setTimeout(()=>speechSynthesis.speak(u),delay);   // 「ピコン」の後に続けて話す
     else speechSynthesis.speak(u);                                // タップの直後に即実行(iOSの読み上げ解禁用)
-    speaking=true; setTimeout(()=>{ if(!speechSynthesis.speaking) speaking=false; },3000);
+    setTimeout(done,6000);   // onendが来ない環境の保険
   }catch(_){}
 }
 const syncSoundBtn=()=>{ $('#soundBtn').textContent = settings.sound ? '🔊' : '🔇'; };
@@ -554,20 +555,28 @@ function setHeard(h,act){ $('#heard').innerHTML = `🎤 「${esc(h)}」 → <b>$
 
 const voice = (()=>{
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec=null, want=false, handled={}, lastCmdAt=0, failCount=0;
+  let rec=null, want=false, running=false, handled={}, failCount=0, restartTimer=null, lastChange=Date.now(), stallTimer=null;
   const btn=$('#micBtn'), label=$('#micLabel');
-  function ui(state){ // on / off / err
-    btn.classList.toggle('on',state==='on'); btn.classList.toggle('err',state==='err');
-    label.textContent = state==='on'?'音声ON':state==='err'?'マイク不可':'音声OFF';
+  // 状態: on(聞き取り中) / wait(再接続中) / stalled(止まった→タップで再開) / off / err
+  function ui(state){
+    btn.classList.toggle('on',state==='on'); btn.classList.toggle('err',state==='err'||state==='stalled');
+    label.textContent = ({on:'音声ON',wait:'再接続中…',stalled:'タップで音声再開',off:'音声OFF',err:'マイク不可'})[state];
+    btn.dataset.state=state;
+  }
+  function kill(){
+    clearTimeout(restartTimer); restartTimer=null; clearTimeout(stallTimer);
+    if(rec){ rec.onstart=rec.onresult=rec.onerror=rec.onend=null; try{rec.abort();}catch(_){} rec=null; }
+    running=false;
   }
   function create(){
     rec = new SR();
+    const me = rec;
     rec.lang='ja-JP'; rec.continuous=true; rec.interimResults=true; rec.maxAlternatives=3;
-    rec.onstart=()=>{ handled={}; ui('on'); failCount=0; };
+    rec.onstart=()=>{ if(rec!==me) return; running=true; lastChange=Date.now(); handled={}; ui('on'); failCount=0; clearTimeout(stallTimer); };
     // iOS Safari と Chrome では results の並びの扱いが違う(認識のたびに添字が0に戻る場合がある)ため、
     // 添字だけで「処理済み」を判断せず、添字ごとに処理した文言と時刻を覚えて重複だけを除く。
     rec.onresult=e=>{
-      if(speaking) return;   // 読み上げ中の自分の声は無視
+      if(rec!==me) return;
       const now=Date.now();
       for(let r=e.resultIndex; r<e.results.length; r++){
         const res=e.results[r];
@@ -593,28 +602,65 @@ const voice = (()=>{
       for(const k of Object.keys(handled)) if(+k>=e.results.length) delete handled[k];
     };
     rec.onerror=e=>{
-      if(e.error==='not-allowed'||e.error==='service-not-allowed'){ want=false; ui('err'); toast('マイクの許可が必要です'); }
+      if(rec!==me) return;
+      if(e.error==='not-allowed'||e.error==='service-not-allowed'){ want=false; kill(); ui('err'); toast('マイクの許可が必要です'); }
       else if(e.error!=='no-speech'&&e.error!=='aborted') failCount++;
     };
     rec.onend=()=>{
-      if(!want) { ui('off'); return; }
-      setTimeout(()=>{ if(want){ try{ rec.start(); }catch(_){ create(); try{rec.start();}catch(__){} } } }, failCount>3?3000:250);
+      if(rec!==me) return;
+      running=false; lastChange=Date.now();
+      if(!want){ ui('off'); return; }
+      ui('wait'); scheduleRestart(failCount>3?3000:250);   // 勝手に終了したら自動で再開
     };
   }
+  function start(){
+    if(!want) return;
+    if(!rec) create();
+    try{ rec.start(); }
+    catch(_){ kill(); create(); try{ rec.start(); }catch(__){} }   // 状態がおかしければ作り直す
+    // 数秒たっても開始されなければ「止まった」と表示し、ボタンで再開できるようにする
+    clearTimeout(stallTimer);
+    stallTimer=setTimeout(()=>{ if(want && !running){ ui('stalled'); } },4000);
+  }
+  function scheduleRestart(ms){
+    clearTimeout(restartTimer);
+    restartTimer=setTimeout(()=>{ restartTimer=null; start(); },ms);
+  }
+  // 完全に作り直して再開(読み上げの後、別アプリやタブから戻った後、手動の再開に使う)
+  function restart(){
+    if(!SR || !want) return;
+    kill(); ui('wait'); scheduleRestart(200);
+  }
+  // 見張り: 聞き取り中でないのに長く再開されていなければ、自動で作り直す
+  setInterval(()=>{
+    if(want && SR && !running && !restartTimer && Date.now()-lastChange>5000){ restart(); lastChange=Date.now(); }
+  },3000);
+  // 別アプリ・別タブから戻ってきたら、認識を作り直す
+  const onBack=()=>{ if(!document.hidden) { restart(); requestWake(); } };
+  document.addEventListener('visibilitychange',onBack);
+  window.addEventListener('pageshow',onBack);
+  window.addEventListener('focus',onBack);
   return {
     supported: !!SR,
     enable(on){
       if(!SR){ ui('err'); if(on) toast('この端末は音声認識に未対応です'); return; }
       settings.voice=on; localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));
       want=on;
-      if(on){ if(!rec) create(); try{ rec.start(); }catch(_){} }
-      else { try{ rec&&rec.stop(); }catch(_){} ui('off'); }
+      kill();
+      if(on){ ui('wait'); start(); }
+      else ui('off');
     },
-    toggle(){ this.enable(!want); },
+    restart,
+    // ボタン: 聞き取り中ならOFF、止まっている/再接続中ならONし直し
+    tap(){
+      const st=btn.dataset.state;
+      if(want && (st==='stalled'||st==='wait')){ this.enable(true); toast('音声を再開します'); }
+      else this.enable(!want);
+    },
     get on(){ return want; }
   };
 })();
-$('#micBtn').onclick=()=>voice.toggle();
+$('#micBtn').onclick=()=>voice.tap();
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ requestWake(); } });
 
 /* 画面をつけたままにする */
