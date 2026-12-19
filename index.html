@@ -238,6 +238,24 @@ const sfx = (()=>{
     win(){ [523.3,659.3,784,1046.5].forEach((f,i)=>tone(f,0.35+i*0.11,0.3,'triangle',0.3)); tone(1046.5,0.8,0.6,'triangle',0.3); }
   };
 })();
+
+/* 音声読み上げ(「サーブ交代です」)。読み上げ中はマイクの認識結果を無視して、自分の声で誤動作しないようにする */
+let speaking=false;
+function speak(text){
+  if(!settings.sound || !('speechSynthesis' in window)) return;
+  try{
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang='ja-JP'; u.rate=1.0; u.volume=1;
+    const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.replace('_','-').startsWith('ja'));
+    if(v) u.voice=v;
+    u.onstart=()=>{ speaking=true; };
+    const done=()=>setTimeout(()=>{ speaking=false; },500);
+    u.onend=done; u.onerror=done;
+    speechSynthesis.cancel();
+    setTimeout(()=>speechSynthesis.speak(u),450);   // 「ピコン」の後に続けて話す
+    speaking=true; setTimeout(()=>{ if(!speechSynthesis.speaking) speaking=false; },4000);
+  }catch(_){}
+}
 const syncSoundBtn=()=>{ $('#soundBtn').textContent = settings.sound ? '🔊' : '🔇'; };
 
 /* =========================================================
@@ -265,10 +283,12 @@ function pointFor(i,d){
   const nv = S.cur[i]+d;
   if(nv<0) return;
   snapshot();
+  const svBefore = server();
   S.cur[i]=nv;
   const w = gameWinner(S.cur);
   if(w!==null) S.pending = w;
   if(d>0){ sfx.up(); if(w!==null) sfx.win(); } else sfx.down();
+  if(d>0 && w===null && server()!==svBefore) speak('サーブ交代です');
   render(i, d>0);
 }
 function nextGame(){
@@ -525,6 +545,7 @@ const voice = (()=>{
     // iOS Safari と Chrome では results の並びの扱いが違う(認識のたびに添字が0に戻る場合がある)ため、
     // 添字だけで「処理済み」を判断せず、添字ごとに処理した文言と時刻を覚えて重複だけを除く。
     rec.onresult=e=>{
+      if(speaking) return;   // 読み上げ中の自分の声は無視
       const now=Date.now();
       for(let r=e.resultIndex; r<e.results.length; r++){
         const res=e.results[r];
