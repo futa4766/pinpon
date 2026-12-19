@@ -451,7 +451,7 @@ document.querySelectorAll('#segGames button').forEach(b=>b.onclick=()=>{settings
 function startMatch(){
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   sfx.unlock(); syncSoundBtn();
-  S=newMatch(); history=[]; lastSwap=null;
+  S=newMatch(); history=[]; lastSwap=null; lastVoicePointAt=0;
   render();
   voice.enable(settings.voice);   // ユーザー操作の中で開始(iOS対策)
   requestWake();
@@ -486,14 +486,21 @@ function parseCommand(text){
   return null;
 }
 
+const VOICE_POINT_GAP_MS = 3500;
+let lastVoicePointAt = 0;
 function runCommand(c, heard){
   if(!S || !c) return false;
   const playing = $('#play').classList.contains('active') || $('#result').classList.contains('active');
   if(!playing) return false;
-  if(c.type==='undo'){ undo(); setHeard(heard,'↶ 取り消し'); return true; }
+  if(c.type==='undo'){ undo(); lastVoicePointAt=0; setHeard(heard,'↶ 取り消し'); return true; }
   if(c.type==='next'){ nextGame(); setHeard(heard,'次のゲームへ'); return true; }
   if(c.type==='point'){
     if(S.over||S.pending!==null) return false;
+    // 卓球では数秒以内に連続で点が入ることはないため、音声での得点操作は一定時間あけて受け付ける
+    // (同じ発話が「得点」→「特典」のように言葉を変えて再通知されても二重加点しない)
+    const now=Date.now();
+    if(now-lastVoicePointAt<VOICE_POINT_GAP_MS){ setHeard(heard,'(連続入力のため無視)'); return false; }
+    lastVoicePointAt=now;
     pointFor(c.i,c.d); setHeard(heard,`${S.names[c.i]} ${c.d>0?'+1':'-1'}`); return true;
   }
   return false;
