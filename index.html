@@ -104,6 +104,13 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #setup .card{margin:16px auto}
 .modeseg{margin:0 0 18px}
 .modeseg button{font-size:24px;font-weight:700}
+.logtbl{width:100%;border-collapse:collapse;font-size:20px}
+.logtbl th{color:var(--muted);font-weight:500;font-size:16px;padding:8px 10px;text-align:center;position:sticky;top:0;background:#0f1b2d}
+.logtbl td{padding:8px 10px;border-top:1px solid #1d3050;vertical-align:top;white-space:nowrap}
+.logtbl td.lt{white-space:normal;word-break:break-all;color:var(--text)}
+.logtbl small{display:block;color:var(--muted);font-size:15px}
+.logtbl tr.bad td{background:#3a1f2b33}
+#logDlg{z-index:30}
 .warnbox{background:#3a2f12;border:2px solid var(--warn);border-radius:16px;padding:14px 18px;margin:0 0 16px;font-size:18px;line-height:1.6;color:#ffe9a6}
 .resume{display:flex;flex-direction:column;gap:10px;margin:0 0 16px}
 .resume button{font-size:22px;font-weight:700;padding:14px 18px;border-radius:16px;background:var(--panel2);border:2px solid var(--warn);color:var(--text);text-align:left}
@@ -182,7 +189,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
       </div></div>
     <div class="row" id="serverRow"><label>先にサーブ</label><div class="seg" id="segServer"></div></div>
     <button class="big" id="startBtn">試合開始</button>
-    <div class="row" style="margin:10px 0 0"><label></label><button class="link" id="ttsTestBtn">🔊 読み上げテスト</button></div>
+    <div class="row" style="margin:10px 0 0"><label></label><button class="link" id="ttsTestBtn">🔊 読み上げテスト</button> &nbsp; <button class="link" id="logOpenBtn">📝 音声ログ</button></div>
     <div class="hint">11点先取・10-10からは2点差。サーブは2点ごと(デュース後は1点ごと)に交代します。<br>
       音声: 「<span id="h0">サラ</span>得点」「<span id="h1">パパ</span>1点」のように<b>名前+得点/1点</b>で+1 / 「名前マイナス」で-1 / 「取り消し」で戻す / 「次のゲーム」で進む</div>
     <div class="hint" style="text-align:right;opacity:.7;margin-top:8px" id="ver"></div>
@@ -195,6 +202,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
     <button class="chip" id="menuBtn">☰ 設定</button>
     <div class="title" id="title"></div>
     <button class="chip mic" id="micBtn"><span class="dot"></span><span id="micLabel">音声OFF</span></button>
+    <button class="chip" id="logBtn">📝</button>
     <button class="chip" id="soundBtn">🔊</button>
     <button class="chip" id="undoBtn">↶ 戻す</button>
   </div>
@@ -258,6 +266,21 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
     <button id="rosterSave" type="button">保存</button>
   </div>
 </div></div>
+<div class="overlay" id="logDlg"><div class="box" style="width:min(940px,96vw);text-align:left;padding:28px 32px">
+  <h2 style="font-size:32px;text-align:center;margin-bottom:4px">音声ログ</h2>
+  <p style="text-align:center;margin:0 0 10px;font-size:18px" id="logCount"></p>
+  <div style="max-height:46vh;overflow:auto;border-radius:12px;background:#0f1b2d">
+    <table class="logtbl"><tr><th>時刻</th><th style="text-align:left">聞こえた言葉</th><th style="text-align:left">結果</th></tr><tbody id="logRows"></tbody></table>
+  </div>
+  <div class="btns" style="margin-top:16px;flex-wrap:wrap">
+    <button class="sub" id="logOnlyBtn" type="button">使われなかったものだけ</button>
+    <button class="sub" id="logCopy" type="button">📋 コピー</button>
+    <button class="sub" id="logShare" type="button">📤 共有(ファイル)</button>
+    <button class="sub" id="logGh" type="button">🐙 GitHubに送る</button>
+    <button class="sub" id="logClear" type="button">🗑 消去</button>
+    <button id="logClose" type="button">閉じる</button>
+  </div>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -266,8 +289,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v2.2.0';
-const APP_BUILD = '2026-12-19 ホーム画面追加の音声対策';
+const APP_VERSION = 'v2.3.0';
+const APP_BUILD = '2026-12-19 音声ログ';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const IS_STANDALONE = (navigator.standalone===true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 const SRFAIL_KEY = 'pinpon.srfail';
@@ -979,6 +1002,72 @@ $('#rand4Btn').onclick=()=>{ settings.entrants=shuffle([...settings.roster.keys(
 $('#allBtn').onclick=()=>{ settings.entrants=[...settings.roster.keys()]; buildModeUI(); };
 $('#clearBtn').onclick=()=>{ settings.entrants=[]; buildModeUI(); };
 
+
+/* =========================================================
+   音声ログ(認識された言葉と、加点に使われたか/使われなかった理由)
+   端末のlocalStorageに最大1000件まで保存。画面から コピー / 共有 / GitHubへ送る ができる
+   ========================================================= */
+const VLOG_KEY='pinpon.vlog.v1', VLOG_MAX=1000;
+let VLOG=[]; try{ VLOG=JSON.parse(localStorage.getItem(VLOG_KEY)||'[]'); }catch(_){}
+let vlogTimer=null;
+function logVoice(e){
+  e.t=Date.now();
+  if(S && S.names) e.n=S.names.join('/');
+  VLOG.push(e); if(VLOG.length>VLOG_MAX) VLOG.splice(0,VLOG.length-VLOG_MAX);
+  clearTimeout(vlogTimer); vlogTimer=setTimeout(()=>{ try{ localStorage.setItem(VLOG_KEY,JSON.stringify(VLOG)); }catch(_){} },400);
+  if($('#logDlg').classList.contains('show')) renderLog();
+}
+function cmdLabel(c){ return c.type==='point' ? `${S?S.names[c.i]:c.i}${c.d>0?'+1':'-1'}` : c.type; }
+const REASON={ok:'✅ 実行',no:'❌ 該当なし',cool:'⏳ 連続入力で無視',state:'⏸ ゲーム終了中で無視',screen:'— 試合画面以外'};
+const hms=t=>{ const d=new Date(t),z=n=>String(n).padStart(2,'0'); return `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
+let logOnlyNo=false;
+function renderLog(){
+  const list=(logOnlyNo?VLOG.filter(e=>e.r!=='ok'):VLOG).slice(-80).reverse();
+  $('#logCount').textContent=`全${VLOG.length}件 ・ 加点に使われなかった ${VLOG.filter(e=>e.r!=='ok').length}件`;
+  $('#logOnlyBtn').textContent = logOnlyNo ? '全て表示' : '使われなかったものだけ';
+  $('#logRows').innerHTML = list.length ? list.map(e=>`<tr class="${e.r==='ok'?'':'bad'}"><td>${hms(e.t)}</td><td class="lt">${esc(e.h)}${e.a&&e.a.length?`<small>別候補: ${esc(e.a.join(' / '))}</small>`:''}</td><td>${REASON[e.r]||e.r}${e.c?`<small>${esc(e.c)}</small>`:''}</td></tr>`).join('') : '<tr><td colspan="3" style="text-align:center;color:var(--muted)">ログはまだありません</td></tr>';
+}
+function logText(onlyBad){
+  const head=`# ピンポン 音声ログ ${APP_VERSION} ${new Date().toISOString()}\n# time\tresult\tcommand\theard\talternatives\tplayers`;
+  const rows=(onlyBad?VLOG.filter(e=>e.r!=='ok'):VLOG).map(e=>[hms(e.t),e.r,e.c||'',e.h,(e.a||[]).join(' / '),e.n||''].join('\t'));
+  return head+'\n'+rows.join('\n');
+}
+$('#logOpenBtn').onclick=$('#logBtn').onclick=()=>{ renderLog(); $('#logDlg').classList.add('show'); };
+$('#logClose').onclick=()=>$('#logDlg').classList.remove('show');
+$('#logOnlyBtn').onclick=()=>{ logOnlyNo=!logOnlyNo; renderLog(); };
+$('#logCopy').onclick=async()=>{
+  const txt=logText(false);
+  try{ await navigator.clipboard.writeText(txt); toast('ログをコピーしました'); }
+  catch(_){ const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy');toast('ログをコピーしました');}catch(__){toast('コピーできませんでした');} ta.remove(); }
+};
+$('#logShare').onclick=async()=>{
+  const file=new File([logText(false)],`pinpon-voice-log-${Date.now()}.txt`,{type:'text/plain'});
+  try{
+    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return; }
+  }catch(e){ if(e&&e.name==='AbortError') return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(file); a.download=file.name; document.body.appendChild(a); a.click(); a.remove();
+  toast('ファイルを保存しました');
+};
+// GitHubのIssue作成画面を、ログ入りで開く(トークン不要。送信ボタンはGitHub上で自分で押す)
+const GH_REPO='futa4766/pinpon';
+function ghIssueUrl(){
+  const title=`音声ログ ${new Date().toLocaleDateString('ja-JP')} ${APP_VERSION}`;
+  const bad=VLOG.filter(e=>e.r!=='ok');
+  let lines=[], url='';
+  const mk=ls=>`https://github.com/${GH_REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent('```\n'+ls.join('\n')+'\n```\n(加点に使われなかった直近の言葉。形式: 時刻|結果|聞こえた言葉|別候補)')}`;
+  for(let i=bad.length-1;i>=0;i--){
+    const e=bad[i], line=`${hms(e.t)}|${e.r}|${e.h}|${(e.a||[]).join('/')}`;
+    const t=mk([line,...lines]); if(t.length>7000) break; lines=[line,...lines]; url=t;
+  }
+  return {url:url||mk(['(ログなし)']), n:lines.length, total:bad.length};
+}
+$('#logGh').onclick=()=>{
+  const g=ghIssueUrl();
+  window.open(g.url,'_blank');
+  toast(g.n<g.total?`直近${g.n}件(全${g.total}件)をGitHubに入れました。全件は「共有」で送れます`:`${g.n}件をGitHubの下書きに入れました`);
+};
+$('#logClear').onclick=()=>{ if(confirm('音声ログをすべて消しますか?')){ VLOG=[]; localStorage.removeItem(VLOG_KEY); renderLog(); } };
+
 /* =========================================================
    音声認識(常時待ち受け)
    ========================================================= */
@@ -1017,21 +1106,25 @@ function parseCommand(text){
 
 const VOICE_POINT_GAP_MS = 3500;
 let lastVoicePointAt = 0;
+let lastRunReason='ok';
 function runCommand(c, heard){
+  lastRunReason='screen';
   if(!S || !c) return false;
   const playing = $('#play').classList.contains('active') || $('#result').classList.contains('active');
   if(!playing) return false;
+  lastRunReason='ok';
   if(c.type==='undo'){ undo(); lastVoicePointAt=0; setHeard(heard,'↶ 取り消し'); return true; }
   if(c.type==='next'){ nextGame(); setHeard(heard,'次のゲームへ'); return true; }
   if(c.type==='point'){
-    if(S.over||S.pending!==null) return false;
+    if(S.over||S.pending!==null){ lastRunReason='state'; return false; }
     // 卓球では数秒以内に連続で点が入ることはないため、音声での得点操作は一定時間あけて受け付ける
     // (同じ発話が「得点」→「特典」のように言葉を変えて再通知されても二重加点しない)
     const now=Date.now();
-    if(now-lastVoicePointAt<VOICE_POINT_GAP_MS){ setHeard(heard,'(連続入力のため無視)'); return false; }
+    if(now-lastVoicePointAt<VOICE_POINT_GAP_MS){ lastRunReason='cool'; setHeard(heard,'(連続入力のため無視)'); return false; }
     lastVoicePointAt=now;
     pointFor(c.i,c.d); setHeard(heard,`${S.names[c.i]} ${c.d>0?'+1':'-1'}`); return true;
   }
+  lastRunReason='screen';
   return false;
 }
 function setHeard(h,act){ $('#heard').innerHTML = `🎤 「${esc(h)}」 → <b>${esc(act)}</b>`; }
@@ -1073,12 +1166,17 @@ const voice = (()=>{
         }
         let cmd=null, heard=first;
         for(let k=0;k<res.length && !cmd;k++){ heard=res[k].transcript; cmd=parseCommand(heard); }
+        const alts=[]; for(let k=0;k<res.length;k++){ const tx=(res[k].transcript||'').trim(); if(tx && tx!==heard && !alts.includes(tx)) alts.push(tx); }
         if(cmd){
           runCommand(cmd,heard);
+          logVoice({h:heard,a:alts,f:!!res.isFinal,r:lastRunReason,c:cmdLabel(cmd)});   // 加点・無視した理由を記録
           handled[r]={text:heard,time:now,final:res.isFinal};
         } else {
           if(first) $('#heard').innerHTML=`🎤 <span style="opacity:.7">「${esc(first)}」${res.isFinal?'(該当なし)':'…'}</span>`;
-          if(res.isFinal) handled[r]={text:first,time:now,final:true};
+          if(res.isFinal){
+            handled[r]={text:first,time:now,final:true};
+            if(first) logVoice({h:first,a:alts,f:true,r:'no',c:''});   // 認識されたが加点に使われなかった言葉
+          }
         }
       }
       // 古い添字の掃除
@@ -1162,7 +1260,7 @@ $('#ttsTestBtn').onclick=()=>{ sfx.unlock(); speak(settings.roster[settings.play
 buildSetup();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 // テスト用に公開
-window.__pinpon = {prepareShare, get EV(){return EV}, createEvent, startEventMatch, commitResult, nextMatch:()=>nextMatch(EV), standings:()=>standings(EV), resumeLive, get S(){return S}, pointFor, nextGame, undo, parseCommand, server, swapped};
+window.__pinpon = {get VLOG(){return VLOG}, prepareShare, get EV(){return EV}, createEvent, startEventMatch, commitResult, nextMatch:()=>nextMatch(EV), standings:()=>standings(EV), resumeLive, get S(){return S}, pointFor, nextGame, undo, parseCommand, server, swapped};
 </script>
 </body>
 </html>
