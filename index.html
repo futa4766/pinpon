@@ -289,8 +289,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v2.7.0';
-const APP_BUILD = '2026-12-19 ログ#2の分析(レン=弁/便など)';
+const APP_VERSION = 'v2.8.0';
+const APP_BUILD = '2026-12-19 ログ#3の分析(レンの認識改善)';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const IS_STANDALONE = (navigator.standalone===true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 const SRFAIL_KEY = 'pinpon.srfail';
@@ -298,9 +298,9 @@ const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
 const ALIASES = [
   ['サラ','さら','紗良','沙羅','沙良','紗羅','紗来','沙来','皿','あら','アラ','さあ','サア','たら','タラ','鱈','したら','あらさ','土皿','と皿','ど皿','沙螺','紗蘭','紗楽','咲良'],
-  ['パパ','ぱぱ','父','爸','~パ'],   // ~ で始まるものは「パのポイント」のように、助詞(の/が/は)を挟む形だけで使う弱い別表記
+  ['パパ','ぱぱ','父','爸','アパ','~パ'],   // ~ で始まるものは「パのポイント」のように、助詞(の/が/は)を挟む形だけで使う弱い別表記
   ['レン','れん','てん','天','えん','円','縁','園','蓮','連','恋','廉','錬','練','煉','簾','憐','漣','レーン',
-   '弁','便','辨','べん','ぺん','例','れみ','どれん','玄関','げんかん'],
+   '弁','便','辨','べん','ぺん','例','れみ','どれん','玄関','げんかん','麺','めん','ライン','LINE','くん','君'],
   ['ママ','まま','母','麻々','マーマ']
 ];
 const settings = Object.assign(
@@ -1077,22 +1077,23 @@ const kana = s => s.normalize('NFKC').replace(/[\u30A1-\u30F6]/g,c=>String.fromC
 
 function parseCommand(text){
   const t = kana(text);
-  if(/とりけし|取り消し|取消|もどす|戻す|もどして|戻して|アンドゥ|あんどぅ|undo/.test(t)) return {type:'undo'};
+  if(/とりけし|取り消し|取消|もどす|戻す|もどして|戻して|やり直し|やりなおし|アンドゥ|あんどぅ|undo/.test(t)) return {type:'undo'};
+  if(/^(?:つぎ|次|ねくすと|すすむ|進む)$/.test(t)) return {type:'next'};   // 「次」だけを言ったとき(ゲーム終了画面の次へ)
   if(/つぎのげ|次のげ|つぎへ|次へ|ねくすと/.test(t)) return {type:'next'};
   // 選手名(漢字・かな・カナの別表記も同じ人として扱う)の「すぐあと」に、得点の合図が続くときだけ反応する。
   // 例: 「サラ得点」「サラちゃんの得点」「パパが1点」「今のはサラポイントだね」→ 反応 /
   //     「サラが買った本の点数は?」「パパの得点はいくつ?」→ 無視(名前と合図が離れている・質問など)
   const HONOR='(?:ちゃん|くん|さん|君|様)?', LINK='(?:の|が|は)?';
   const NUM='(?:[1１一]|いち|ひとつ|わん)?';
-  const PLUS_WORD='(?:とくてん|[得特徳督篤毒]点|[得特徳督篤毒]典|てん|点|天|いってん|いちてん|ぽいんと|みっと|みっど|かうんと|ぷらす|＋|\\+|行って|いって|逝って)';
+  const PLUS_WORD='(?:とくてん|[得特徳督篤毒][点典店天亭寺]|てん|点|天|いってん|いちてん|ぽいんと|みっと|みっど|かうんと|ぷらす|＋|\\+|行って|言って|いって|逝って|突然(?![でのに])|とって(?![くきけこ]))';
   const NOT_AFTER='(?!は|が|を|数|すう|目|め|いくつ|なに|何)';   // 「得点は?」「1点目」「得点数」などの会話は除く
   const MINUS_WORD='(?:まいなす|ひく|引く|げんてん|減点|へらす|減らす|ひとつもどす)';
   const reMinus=new RegExp('^'+HONOR+LINK+NUM+MINUS_WORD);
   const rePlus =new RegExp('^'+HONOR+LINK+NUM+PLUS_WORD+NOT_AFTER);
   // 逆順(「ポイントサラ」「特典パパ」「ポイントはサラ」)も同じ扱い。合図の直後に名前が来るとき。
-  const reWeakPlus=new RegExp('^(?:の|が|は)'+NUM+PLUS_WORD+NOT_AFTER);   // 弱い別表記は、助詞を挟む形だけ
+  const reWeakPlus=new RegExp('^(?:の|が|は)?'+NUM+PLUS_WORD+NOT_AFTER);   // 弱い別表記(1文字)は、合図の直前だけで使う
   const reRevMinus=new RegExp(MINUS_WORD+LINK+'$');
-  const reRevPlus =new RegExp(NUM+PLUS_WORD+LINK+'$');
+  const reRevPlus =new RegExp(NUM+PLUS_WORD+'(?:の|が|は|です)?$');
   let found=null;
   for(const i of [0,1]){
     const strong=[S.names[i], ...((S.aliases&&S.aliases[i])||[]).filter(a=>a[0]!=='~')].map(kana).filter(w=>w.length>=2||/[\u4e00-\u9fff]/.test(w)||w===kana(S.names[i]));   // かな1文字に縮む別表記は誤爆するので除外(漢字1文字は可)
