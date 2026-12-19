@@ -36,6 +36,9 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .seg button{flex:1;font-size:24px;padding:14px;border-radius:14px;background:#0f1b2d;border:2px solid #2d4a73;color:var(--muted)}
 .seg button.on{background:var(--panel2);border-color:var(--warn);color:var(--text);font-weight:700}
 .big{width:100%;margin-top:26px;font-size:32px;font-weight:800;padding:20px;border-radius:20px;background:var(--ok);color:#06231a}
+.link{background:none;color:var(--muted);font-size:18px;text-decoration:underline;padding:4px 0}
+#rosterInputs input{min-width:0;width:100%;font-size:22px;padding:10px;border-radius:12px;border:2px solid #2d4a73;background:#0f1b2d;color:var(--text);text-align:center;-webkit-user-select:text;user-select:text}
+.seg button:disabled{opacity:.3}
 .hint{color:var(--muted);font-size:16px;margin-top:14px;line-height:1.6}
 
 /* ---------- 試合 ---------- */
@@ -102,8 +105,12 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 <section id="setup" class="screen active">
   <div class="card">
     <h1>🏓 卓球スコア</h1>
-    <div class="row"><label>選手1</label><input type="text" id="n0" maxlength="10"></div>
-    <div class="row"><label>選手2</label><input type="text" id="n1" maxlength="10"></div>
+    <div class="row"><label>選手1</label><div class="seg" id="segP0"></div></div>
+    <div class="row"><label>選手2</label><div class="seg" id="segP1"></div></div>
+    <div class="row" style="margin:0"><label></label><button class="link" id="editBtn">✎ 選手名を編集</button></div>
+    <div id="rosterEdit" style="display:none">
+      <div class="row"><label>登録選手</label><div class="seg" id="rosterInputs"></div></div>
+    </div>
     <div class="row"><label>ゲーム数</label>
       <div class="seg" id="segGames">
         <button data-v="2">3ゲーム制</button><button data-v="3">5ゲーム制</button><button data-v="4">7ゲーム制</button>
@@ -166,9 +173,10 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const SETTINGS_KEY = 'pinpon.settings.v1';
+const SETTINGS_KEY = 'pinpon.settings.v2';
+const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 const settings = Object.assign(
-  {names:['サラ','パパ'], gamesToWin:3, firstServer:0, voice:true},
+  {roster:DEFAULT_ROSTER.slice(), players:[0,1], gamesToWin:3, firstServer:0, voice:true},
   JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
 
 let S = null;          // 試合状態
@@ -176,7 +184,7 @@ let history = [];      // 取り消し用
 
 function newMatch(){
   return {
-    names: settings.names.slice(),
+    names: settings.players.map(i=>settings.roster[i]),
     gamesToWin: settings.gamesToWin,
     first: settings.firstServer,
     games: [],           // 終了したゲーム [[a,b],...]
@@ -352,25 +360,46 @@ $('#newBtn').onclick = ()=>show('setup');
    設定画面
    ========================================================= */
 function buildSetup(){
-  $('#n0').value=settings.names[0]; $('#n1').value=settings.names[1];
+  [0,1].forEach(side=>{
+    const box=$('#segP'+side); box.innerHTML='';
+    settings.roster.forEach((nm,idx)=>{
+      const b=document.createElement('button'); b.textContent=nm;
+      b.className=settings.players[side]===idx?'on':'';
+      b.onclick=()=>{
+        if(settings.players[1-side]===idx) settings.players[1-side]=settings.players[side]; // 同じ人なら入れ替え
+        settings.players[side]=idx; buildSetup();
+      };
+      box.appendChild(b);
+    });
+  });
   document.querySelectorAll('#segGames button').forEach(b=>b.classList.toggle('on',+b.dataset.v===settings.gamesToWin));
   const sv=$('#segServer'); sv.innerHTML='';
   [0,1].forEach(i=>{
-    const b=document.createElement('button'); b.textContent=settings.names[i]; b.dataset.v=i;
+    const b=document.createElement('button'); b.textContent=settings.roster[settings.players[i]];
     b.className=settings.firstServer===i?'on':'';
     b.onclick=()=>{ settings.firstServer=i; buildSetup(); };
     sv.appendChild(b);
   });
-  $('#h0').textContent=settings.names[0]; $('#h1').textContent=settings.names[1];
+  $('#h0').textContent=settings.roster[settings.players[0]]; $('#h1').textContent=settings.roster[settings.players[1]];
 }
-['n0','n1'].forEach((id,i)=>$('#'+id).addEventListener('input',e=>{
-  settings.names[i]=e.target.value.trim()||(i?'パパ':'サラ');
-  buildSetup2();
-}));
-function buildSetup2(){ // 入力中にフォーカスを失わないよう軽量更新
-  const sv=$('#segServer').children; sv[0].textContent=settings.names[0]; sv[1].textContent=settings.names[1];
-  $('#h0').textContent=settings.names[0]; $('#h1').textContent=settings.names[1];
+function buildRosterEdit(){
+  const box=$('#rosterInputs'); box.innerHTML='';
+  settings.roster.forEach((nm,idx)=>{
+    const inp=document.createElement('input'); inp.type='text'; inp.maxLength=8; inp.value=nm;
+    inp.addEventListener('input',()=>{
+      settings.roster[idx]=inp.value.trim()||DEFAULT_ROSTER[idx];
+      // 入力中のフォーカスを保つため、ボタンの文字だけ更新する
+      ['#segP0','#segP1'].forEach(sel=>$(sel).children[idx].textContent=settings.roster[idx]);
+      [0,1].forEach(i=>$('#segServer').children[i].textContent=settings.roster[settings.players[i]]);
+      $('#h0').textContent=settings.roster[settings.players[0]]; $('#h1').textContent=settings.roster[settings.players[1]];
+    });
+    box.appendChild(inp);
+  });
 }
+$('#editBtn').onclick=()=>{
+  const el=$('#rosterEdit'); const open=el.style.display==='none';
+  el.style.display=open?'block':'none'; if(open) buildRosterEdit();
+};
 document.querySelectorAll('#segGames button').forEach(b=>b.onclick=()=>{settings.gamesToWin=+b.dataset.v;buildSetup();});
 function startMatch(){
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -492,7 +521,7 @@ async function requestWake(){ try{ if('wakeLock' in navigator && !wake){ wake=aw
 buildSetup();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 // テスト用に公開
-window.__pinpon = {get S(){return S}, pointFor, nextGame, undo, parseCommand, server, swapped, setNames:(a,b)=>{settings.names=[a,b]}};
+window.__pinpon = {get S(){return S}, pointFor, nextGame, undo, parseCommand, server, swapped};
 </script>
 </body>
 </html>
