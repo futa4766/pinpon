@@ -289,8 +289,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v2.6.1';
-const APP_BUILD = '2026-12-19 ログ分析(土皿・と皿を追加)';
+const APP_VERSION = 'v2.6.2';
+const APP_BUILD = '2026-12-19 文字の正規化を強化';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const IS_STANDALONE = (navigator.standalone===true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 const SRFAIL_KEY = 'pinpon.srfail';
@@ -1071,7 +1071,7 @@ $('#logClear').onclick=()=>{ if(confirm('音声ログをすべて消しますか
 /* =========================================================
    音声認識(常時待ち受け)
    ========================================================= */
-const kana = s => s.replace(/[\u30A1-\u30F6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60))
+const kana = s => s.normalize('NFKC').replace(/[\u30A1-\u30F6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60))
                    .replace(/[\s、。,.!?!?ー]/g,'').toLowerCase();
 
 function parseCommand(text){
