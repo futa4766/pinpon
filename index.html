@@ -3,9 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ピンポン">
 <meta name="theme-color" content="#0f1b2d">
 <link rel="manifest" href="manifest.webmanifest">
@@ -107,6 +104,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #setup .card{margin:16px auto}
 .modeseg{margin:0 0 18px}
 .modeseg button{font-size:24px;font-weight:700}
+.warnbox{background:#3a2f12;border:2px solid var(--warn);border-radius:16px;padding:14px 18px;margin:0 0 16px;font-size:18px;line-height:1.6;color:#ffe9a6}
 .resume{display:flex;flex-direction:column;gap:10px;margin:0 0 16px}
 .resume button{font-size:22px;font-weight:700;padding:14px 18px;border-radius:16px;background:var(--panel2);border:2px solid var(--warn);color:var(--text);text-align:left}
 .entr-tools{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 4px 148px}
@@ -154,6 +152,10 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 <section id="setup" class="screen active">
   <div class="card">
     <h1>🏓 卓球スコア</h1>
+    <div class="warnbox" id="standaloneWarn" style="display:none">
+      ⚠️ ホーム画面のアプリとして開いているため、音声認識が使えない可能性があります。<br>
+      ホーム画面のアイコンを一度削除し、Safariでこのページを開いて「共有 → ホーム画面に追加」で、<b>「Webアプリとして開く」をオフ</b>にして追加し直してください。
+    </div>
     <div class="resume" id="resumeBox"></div>
     <div class="seg modeseg" id="segMode">
       <button data-m="single">1試合</button><button data-m="tournament">トーナメント</button><button data-m="league">リーグ戦</button>
@@ -264,9 +266,11 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v2.1.0';
-const APP_BUILD = '2026-12-19 会話中の誤反応を抑制';
+const APP_VERSION = 'v2.2.0';
+const APP_BUILD = '2026-12-19 ホーム画面追加の音声対策';
 const SETTINGS_KEY = 'pinpon.settings.v2';
+const IS_STANDALONE = (navigator.standalone===true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+const SRFAIL_KEY = 'pinpon.srfail';
 const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
 const ALIASES = [
@@ -954,6 +958,7 @@ function buildModeUI(){
     $('#entrNote').textContent = n<2 ? '2人以上選んでください' : `${n}人 ・ ${games}`;
     document.querySelectorAll('#segOrder button').forEach(b=>b.classList.toggle('on',b.dataset.v===settings.order));
   }
+  $('#standaloneWarn').style.display = (IS_STANDALONE && localStorage.getItem(SRFAIL_KEY)) ? '' : 'none';
   // 再開ボタン
   const rb=$('#resumeBox'); rb.innerHTML='';
   const live=loadLive();
@@ -1081,7 +1086,11 @@ const voice = (()=>{
     };
     rec.onerror=e=>{
       if(rec!==me) return;
-      if(e.error==='not-allowed'||e.error==='service-not-allowed'){ want=false; kill(); ui('err'); toast('マイクの許可が必要です'); }
+      if(e.error==='not-allowed'||e.error==='service-not-allowed'){
+        want=false; kill(); ui('err');
+        if(IS_STANDALONE){ localStorage.setItem(SRFAIL_KEY,'1'); toast('ホーム画面アプリでは音声が使えません。Safariで開いてください'); }
+        else toast('マイクの許可が必要です(Safariの「Webサイトの設定」でマイクを許可)');
+      }
       else if(e.error!=='no-speech'&&e.error!=='aborted') failCount++;
     };
     rec.onend=()=>{
@@ -1098,7 +1107,7 @@ const voice = (()=>{
     catch(_){ kill(); create(); try{ rec.start(); }catch(__){} }   // 状態がおかしければ作り直す
     // 数秒たっても開始されなければ「止まった」と表示し、ボタンで再開できるようにする
     clearTimeout(stallTimer);
-    stallTimer=setTimeout(()=>{ if(want && !running){ ui('stalled'); } },4000);
+    stallTimer=setTimeout(()=>{ if(want && !running){ ui('stalled'); if(IS_STANDALONE){ localStorage.setItem(SRFAIL_KEY,'1'); toast('音声が始まりません。ホーム画面アプリでは使えないことがあります'); } } },4000);
   }
   function scheduleRestart(ms){
     clearTimeout(restartTimer);
