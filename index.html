@@ -176,8 +176,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v1.1.0';
-const APP_BUILD = '2026-12-19 読み上げ(iOS対応)版';
+const APP_VERSION = 'v1.2.0';
+const APP_BUILD = '2026-12-19 開始時にサーブ読み上げ';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
@@ -256,7 +256,7 @@ function unlockSpeech(){
   }catch(_){}
 }
 let speaking=false;
-function speak(text){
+function speak(text, delay=450){
   if(!settings.sound || !('speechSynthesis' in window)) return;
   try{
     const u=new SpeechSynthesisUtterance(text);
@@ -267,7 +267,8 @@ function speak(text){
     const done=()=>setTimeout(()=>{ speaking=false; },500);
     u.onend=done; u.onerror=done;
     speechSynthesis.cancel();
-    setTimeout(()=>speechSynthesis.speak(u),450);   // 「ピコン」の後に続けて話す
+    if(delay>0) setTimeout(()=>speechSynthesis.speak(u),delay);   // 「ピコン」の後に続けて話す
+    else speechSynthesis.speak(u);                                // タップの直後に即実行(iOSの読み上げ解禁用)
     speaking=true; setTimeout(()=>{ if(!speechSynthesis.speaking) speaking=false; },3000);
   }catch(_){}
 }
@@ -433,7 +434,7 @@ panels.forEach(el=>{
   el.addEventListener('pointercancel',()=>id=null);
   el.querySelectorAll('.tip button').forEach(b=>b.addEventListener('click',()=>pointFor(i,+b.dataset.d)));
 });
-$('#soundBtn').onclick=()=>{ settings.sound=!settings.sound; localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings)); syncSoundBtn(); sfx.unlock(); sfx.up(); };
+$('#soundBtn').onclick=()=>{ settings.sound=!settings.sound; localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings)); syncSoundBtn(); sfx.unlock(); if(settings.sound){ sfx.up(); speak('読み上げオン',0); } };
 document.addEventListener('pointerdown',()=>sfx.unlock(),{once:true});
 $('#undoBtn').onclick = ()=>{ if(!undo()) toast('戻せる操作がありません'); };
 $('#goUndo').onclick = $('#resUndoBtn').onclick = ()=>undo();
@@ -492,6 +493,8 @@ function startMatch(){
   sfx.unlock(); syncSoundBtn();
   S=newMatch(); history=[]; lastSwap=null; lastVoicePointAt=0;
   render();
+  // 「試合開始」のタップの中で最初のサーブを読み上げる(iOSはタップ内で一度声を出すと、以降の自動読み上げも使える)
+  speak(S.names[server()]+'のサーブです', 0);
   voice.enable(settings.voice);   // ユーザー操作の中で開始(iOS対策)
   requestWake();
 }
