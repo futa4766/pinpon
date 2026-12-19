@@ -158,10 +158,12 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 
 <!-- 結果 -->
 <section id="result" class="screen">
-  <div class="card" style="text-align:center">
+  <div class="card" style="text-align:center;width:min(980px,94vw)">
     <h1 id="resTitle"></h1>
     <table id="resTable"></table>
-    <div class="btns" style="display:flex;gap:16px;justify-content:center;margin-top:20px">
+    <div class="btns" style="display:flex;flex-wrap:wrap;gap:16px;justify-content:center;margin-top:20px">
+      <button class="big" style="width:auto;padding:18px 40px;background:#06c755;color:#fff" id="shareBtn">📤 LINEで送る</button>
+      <button class="big" style="width:auto;padding:18px 40px;background:var(--panel2);color:var(--text)" id="saveBtn">📥 画像を保存</button>
       <button class="big" style="width:auto;padding:18px 40px" id="againBtn">もう一度</button>
       <button class="big" style="width:auto;padding:18px 40px;background:var(--panel2);color:var(--text)" id="resUndoBtn">↶ 戻す</button>
       <button class="big" style="width:auto;padding:18px 40px;background:var(--panel2);color:var(--text)" id="newBtn">新しい試合</button>
@@ -192,8 +194,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v1.4.0';
-const APP_BUILD = '2026-12-19 選手の追加・削除';
+const APP_VERSION = 'v1.5.0';
+const APP_BUILD = '2026-12-19 結果の画像共有(LINE)';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
@@ -423,6 +425,7 @@ function renderResult(){
       `<td class="${w===i?'win':''}">${S.wins[i]}</td></tr>`;
   }
   $('#resTable').innerHTML = h;
+  prepareShare();   // 共有ボタンを押したらすぐ共有画面が開くよう、画像を先に作っておく
 }
 const esc = s => s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -459,6 +462,95 @@ $('#goNext').onclick = nextGame;
 $('#menuBtn').onclick = ()=>{ if(confirm('試合を中断して設定に戻りますか?')) { show('setup'); } };
 $('#againBtn').onclick = ()=>startMatch();
 $('#newBtn').onclick = ()=>show('setup');
+
+
+/* =========================================================
+   結果カード画像の作成と共有(LINEなど)
+   ========================================================= */
+const FONT = '-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif';
+function rr(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function fitText(ctx,text,maxW,startPx,weight='800'){
+  let px=startPx; ctx.font=`${weight} ${px}px ${FONT}`;
+  while(ctx.measureText(text).width>maxW && px>24){ px-=4; ctx.font=`${weight} ${px}px ${FONT}`; }
+  return px;
+}
+function matchDate(d=new Date()){
+  const z=n=>String(n).padStart(2,'0');
+  return {text:`${d.getFullYear()}/${z(d.getMonth()+1)}/${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`,
+          file:`pinpon-${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}`};
+}
+function drawResultCard(m, when){
+  const W=1080, H=1350, c=document.createElement('canvas'); c.width=W; c.height=H;
+  const x=c.getContext('2d');
+  const col=['#ff8a3d','#3ec6ff'];
+  const w = m.wins[0]>m.wins[1]?0:1;
+  // 背景
+  const g=x.createLinearGradient(0,0,0,H); g.addColorStop(0,'#0f1b2d'); g.addColorStop(1,'#16273f');
+  x.fillStyle=g; x.fillRect(0,0,W,H);
+  x.fillStyle='#1c3252'; rr(x,50,50,W-100,H-100,48); x.fill();
+  x.textAlign='center'; x.textBaseline='alphabetic';
+  // タイトル・日時
+  x.fillStyle='#f3f6fb'; x.font=`800 54px ${FONT}`; x.fillText('🏓 卓球スコア',W/2,150);
+  x.fillStyle='#8ea3c0'; x.font=`500 34px ${FONT}`; x.fillText(when.text,W/2,205);
+  // 勝者
+  x.fillStyle='#ffd54a'; x.font=`800 40px ${FONT}`; x.fillText('🏆 WINNER',W/2,300);
+  const nm=m.names[w]; fitText(x,nm,880,170); x.fillStyle=col[w]; x.fillText(nm,W/2,470);
+  // ゲームカウント
+  x.fillStyle='#f3f6fb'; x.font=`900 230px ${FONT}`; x.fillText(`${m.wins[0]} - ${m.wins[1]}`,W/2,720);
+  x.fillStyle='#8ea3c0'; x.font=`500 32px ${FONT}`; x.fillText('ゲームカウント',W/2,775);
+  // スコア表
+  const n=m.games.length, left=110, right=W-110, nameW=250;
+  const cw=Math.min(130,(right-left-nameW)/n);
+  const ty=830, rh=120;
+  x.textAlign='center'; x.fillStyle='#8ea3c0'; x.font=`600 30px ${FONT}`;
+  for(let k=0;k<n;k++) x.fillText(`G${k+1}`,left+nameW+cw*k+cw/2,ty+30);
+  for(const i of [0,1]){
+    const ry=ty+50+i*rh;
+    x.fillStyle='#16273f'; rr(x,left-20,ry,right-left+40,rh-14,26); x.fill();
+    x.textAlign='left'; x.fillStyle=col[i]; const px=fitText(x,m.names[i],nameW-20,48,'800'); x.fillText(m.names[i],left,ry+(rh-14)/2+px*0.35);
+    x.textAlign='center';
+    for(let k=0;k<n;k++){
+      const win=m.games[k][i]>m.games[k][1-i];
+      x.fillStyle=win?'#4cd98a':'#8ea3c0'; x.font=`${win?'900':'600'} 66px ${FONT}`;
+      x.fillText(String(m.games[k][i]),left+nameW+cw*k+cw/2,ry+(rh-14)/2+23);
+    }
+  }
+  x.fillStyle='#8ea3c0'; x.font=`500 30px ${FONT}`; x.textAlign='center'; x.fillText('ピンポン 卓球スコア',W/2,H-90);
+  return c;
+}
+let shareCache=null;   // {key, blob, file, text}
+function shareKey(){ return JSON.stringify([S.names,S.games,S.wins]); }
+function prepareShare(){
+  if(!S||!S.over) return Promise.resolve(null);
+  const key=shareKey();
+  if(shareCache && shareCache.key===key) return shareCache.promise;
+  const when=matchDate(), cv=drawResultCard(S,when);
+  const w=S.wins[0]>S.wins[1]?0:1;
+  const text=`${S.names[0]} ${S.wins[0]} - ${S.wins[1]} ${S.names[1]} 🏓 ${S.names[w]}の勝ち! (${when.text})`;
+  const promise=new Promise(res=>cv.toBlob(b=>{
+    const file = b ? new File([b], when.file+'.png', {type:'image/png'}) : null;
+    res(file?{file,text,blob:b}:null);
+  },'image/png'));
+  shareCache={key,promise};
+  return promise;
+}
+async function shareResult(){
+  const r=await prepareShare(); if(!r){ toast('画像を作れませんでした'); return; }
+  try{
+    if(navigator.canShare && navigator.canShare({files:[r.file]})){
+      await navigator.share({files:[r.file], text:r.text});   // 共有画面が開く → LINE を選ぶ
+      return;
+    }
+  }catch(e){ if(e&&e.name==='AbortError') return; }          // 共有画面を閉じた場合は何もしない
+  saveResult(); toast('この端末は共有に未対応です。画像を保存しました');
+}
+async function saveResult(){
+  const r=await prepareShare(); if(!r) return;
+  const a=document.createElement('a'); a.href=URL.createObjectURL(r.blob); a.download=r.file.name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+}
+$('#shareBtn').onclick=shareResult;
+$('#saveBtn').onclick=async()=>{ await saveResult(); toast('画像を保存しました'); };
 
 /* =========================================================
    設定画面
@@ -730,7 +822,7 @@ $('#ttsTestBtn').onclick=()=>{ sfx.unlock(); speak(settings.roster[settings.play
 buildSetup();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 // テスト用に公開
-window.__pinpon = {get S(){return S}, pointFor, nextGame, undo, parseCommand, server, swapped};
+window.__pinpon = {prepareShare, get S(){return S}, pointFor, nextGame, undo, parseCommand, server, swapped};
 </script>
 </body>
 </html>
