@@ -289,8 +289,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
    状態
    ========================================================= */
 const $ = s => document.querySelector(s);
-const APP_VERSION = 'v2.6.2';
-const APP_BUILD = '2026-12-19 文字の正規化を強化';
+const APP_VERSION = 'v2.7.0';
+const APP_BUILD = '2026-12-19 ログ#2の分析(レン=弁/便など)';
 const SETTINGS_KEY = 'pinpon.settings.v2';
 const IS_STANDALONE = (navigator.standalone===true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 const SRFAIL_KEY = 'pinpon.srfail';
@@ -298,8 +298,9 @@ const DEFAULT_ROSTER = ['サラ','パパ','レン','ママ'];
 // 音声認識が返しそうな別表記(漢字変換されても同じ人として扱う)。名前を編集した人には適用しない。
 const ALIASES = [
   ['サラ','さら','紗良','沙羅','沙良','紗羅','紗来','沙来','皿','あら','アラ','さあ','サア','たら','タラ','鱈','したら','あらさ','土皿','と皿','ど皿','沙螺','紗蘭','紗楽','咲良'],
-  ['パパ','ぱぱ','父','爸','パパ'],
-  ['レン','れん','てん','天','えん','円','縁','園','蓮','連','恋','廉','錬','練','煉','簾','憐','漣','蓮','レーン'],
+  ['パパ','ぱぱ','父','爸','~パ'],   // ~ で始まるものは「パのポイント」のように、助詞(の/が/は)を挟む形だけで使う弱い別表記
+  ['レン','れん','てん','天','えん','円','縁','園','蓮','連','恋','廉','錬','練','煉','簾','憐','漣','レーン',
+   '弁','便','辨','べん','ぺん','例','れみ','どれん','玄関','げんかん'],
   ['ママ','まま','母','麻々','マーマ']
 ];
 const settings = Object.assign(
@@ -1089,12 +1090,22 @@ function parseCommand(text){
   const reMinus=new RegExp('^'+HONOR+LINK+NUM+MINUS_WORD);
   const rePlus =new RegExp('^'+HONOR+LINK+NUM+PLUS_WORD+NOT_AFTER);
   // 逆順(「ポイントサラ」「特典パパ」「ポイントはサラ」)も同じ扱い。合図の直後に名前が来るとき。
+  const reWeakPlus=new RegExp('^(?:の|が|は)'+NUM+PLUS_WORD+NOT_AFTER);   // 弱い別表記は、助詞を挟む形だけ
   const reRevMinus=new RegExp(MINUS_WORD+LINK+'$');
   const reRevPlus =new RegExp(NUM+PLUS_WORD+LINK+'$');
   let found=null;
   for(const i of [0,1]){
-    const words=[S.names[i], ...((S.aliases&&S.aliases[i])||[])].map(kana).filter(w=>w.length>=2||/[\u4e00-\u9fff]/.test(w)||w===kana(S.names[i]));   // かな1文字に縮む別表記は誤爆するので除外(漢字1文字は可)
-    for(const w of words){
+    const strong=[S.names[i], ...((S.aliases&&S.aliases[i])||[]).filter(a=>a[0]!=='~')].map(kana).filter(w=>w.length>=2||/[\u4e00-\u9fff]/.test(w)||w===kana(S.names[i]));   // かな1文字に縮む別表記は誤爆するので除外(漢字1文字は可)
+    const weak=((S.aliases&&S.aliases[i])||[]).filter(a=>a[0]==='~').map(a=>kana(a.slice(1)));
+    for(const w of weak){
+      let pos=t.indexOf(w);
+      while(pos>=0){
+        const tail=t.slice(pos+w.length);
+        if(reWeakPlus.test(tail)){ if(found===null||pos<found.pos) found={i,pos,d:1}; }
+        pos=t.indexOf(w,pos+1);
+      }
+    }
+    for(const w of strong){
       let pos=t.indexOf(w);
       while(pos>=0){
         const tail=t.slice(pos+w.length);
