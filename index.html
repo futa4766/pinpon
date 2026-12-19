@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ピンポン">
+<meta name="theme-color" content="#0f1b2d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>ピンポン 卓球スコア</title>
+<style>
+:root{
+  --bg:#0f1b2d; --panel:#16273f; --panel2:#1c3252; --text:#f3f6fb; --muted:#8ea3c0;
+  --a:#ff8a3d; --b:#3ec6ff; --ok:#4cd98a; --warn:#ffd54a; --danger:#ff5d6c;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+  overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.screen{position:fixed;inset:0;display:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.screen.active{display:flex;flex-direction:column}
+
+/* ---------- 設定 ---------- */
+#setup{align-items:center;justify-content:center}
+.card{background:var(--panel);border-radius:28px;padding:40px 48px;width:min(760px,92vw);box-shadow:0 20px 60px #0008}
+.card h1{margin:0 0 24px;font-size:34px;letter-spacing:.05em}
+.row{display:flex;align-items:center;gap:18px;margin:16px 0}
+.row label{width:130px;color:var(--muted);font-size:20px}
+.row input[type=text]{flex:1;font-size:30px;padding:12px 18px;border-radius:14px;border:2px solid #2d4a73;background:#0f1b2d;color:var(--text);-webkit-user-select:text;user-select:text}
+.seg{display:flex;gap:10px;flex:1}
+.seg button{flex:1;font-size:24px;padding:14px;border-radius:14px;background:#0f1b2d;border:2px solid #2d4a73;color:var(--muted)}
+.seg button.on{background:var(--panel2);border-color:var(--warn);color:var(--text);font-weight:700}
+.big{width:100%;margin-top:26px;font-size:32px;font-weight:800;padding:20px;border-radius:20px;background:var(--ok);color:#06231a}
+.hint{color:var(--muted);font-size:16px;margin-top:14px;line-height:1.6}
+
+/* ---------- 試合 ---------- */
+#play{background:var(--bg)}
+.top{display:flex;align-items:center;gap:12px;padding:10px 16px;min-height:64px}
+.top .title{flex:1;text-align:center;font-size:22px;color:var(--muted)}
+.top .title b{color:var(--text)}
+.chip{font-size:20px;padding:10px 18px;border-radius:999px;background:var(--panel);color:var(--text)}
+.chip:active{background:var(--panel2)}
+.chip.mic{display:flex;align-items:center;gap:8px}
+.dot{width:14px;height:14px;border-radius:50%;background:#555}
+.mic.on .dot{background:var(--danger);box-shadow:0 0 0 0 #ff5d6c88;animation:pulse 1.6s infinite}
+.mic.err .dot{background:var(--warn)}
+@keyframes pulse{70%{box-shadow:0 0 0 12px #ff5d6c00}100%{box-shadow:0 0 0 0 #ff5d6c00}}
+.board{flex:1;display:flex;gap:12px;padding:0 12px;min-height:0}
+.p{flex:1;position:relative;border-radius:28px;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  touch-action:none;overflow:hidden;border:6px solid transparent;transition:border-color .2s,background .2s}
+.p[data-i="0"]{--c:var(--a)} .p[data-i="1"]{--c:var(--b)}
+.p.serving{border-color:var(--c);background:var(--panel2)}
+.p .name{font-size:clamp(34px,6vw,64px);font-weight:800;color:var(--c);display:flex;align-items:center;gap:14px}
+.p .ball{display:none;font-size:.8em}
+.p.serving .ball{display:inline}
+.p .games{display:flex;gap:10px;margin:8px 0}
+.p .games i{width:26px;height:26px;border-radius:50%;border:3px solid var(--c);display:block}
+.p .games i.w{background:var(--c)}
+.p .score{font-size:clamp(150px,44vh,420px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;transition:transform .12s}
+.p .score.bump{transform:scale(1.12)}
+.p .tip{position:absolute;bottom:14px;color:var(--muted);font-size:18px;display:flex;gap:18px}
+.p .tip button{background:#0003;border-radius:999px;padding:8px 20px;font-size:26px;color:var(--text)}
+.p.flash{animation:flash .35s}
+@keyframes flash{0%{background:var(--c)}100%{background:var(--panel2)}}
+.status{min-height:46px;text-align:center;font-size:26px;font-weight:800;color:var(--warn);padding-top:6px;display:flex;justify-content:center;align-items:center}
+.heard{padding:4px 16px 12px;color:var(--muted);font-size:17px;text-align:center;min-height:34px}
+.heard b{color:var(--text)}
+
+/* ---------- オーバーレイ ---------- */
+.overlay{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10;text-align:center}
+.overlay.show{display:flex}
+.overlay .box{background:var(--panel);border-radius:32px;padding:44px 64px;box-shadow:0 20px 80px #000a;max-width:90vw}
+.overlay h2{font-size:54px;margin:0 0 10px}
+.overlay p{font-size:26px;color:var(--muted);margin:6px 0 24px}
+.overlay .btns{display:flex;gap:16px;justify-content:center}
+.overlay .btns button{font-size:28px;font-weight:800;padding:18px 36px;border-radius:18px;background:var(--ok);color:#06231a}
+.overlay .btns button.sub{background:var(--panel2);color:var(--text)}
+.toast{position:fixed;left:50%;top:80px;transform:translateX(-50%) translateY(-30px);background:var(--warn);color:#2a2000;font-size:28px;font-weight:800;
+  padding:14px 32px;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;z-index:20}
+.toast.show{opacity:1;transform:translateX(-50%)}
+
+/* ---------- 結果 ---------- */
+#result{align-items:center;justify-content:center}
+#result table{border-collapse:collapse;font-size:34px;margin:18px auto}
+#result td,#result th{padding:8px 26px}
+#result th{color:var(--muted);font-weight:500;font-size:22px}
+.win{color:var(--ok);font-weight:800}
+@media (orientation:portrait){
+  .board{flex-direction:column}
+  .p .score{font-size:clamp(110px,24vh,300px)}
+}
+</style>
+</head>
+<body>
+
+<!-- 設定画面 -->
+<section id="setup" class="screen active">
+  <div class="card">
+    <h1>🏓 卓球スコア</h1>
+    <div class="row"><label>選手1</label><input type="text" id="n0" maxlength="10"></div>
+    <div class="row"><label>選手2</label><input type="text" id="n1" maxlength="10"></div>
+    <div class="row"><label>ゲーム数</label>
+      <div class="seg" id="segGames">
+        <button data-v="2">3ゲーム制</button><button data-v="3">5ゲーム制</button><button data-v="4">7ゲーム制</button>
+      </div></div>
+    <div class="row"><label>先にサーブ</label><div class="seg" id="segServer"></div></div>
+    <button class="big" id="startBtn">試合開始</button>
+    <div class="hint">11点先取・10-10からは2点差。サーブは2点ごと(デュース後は1点ごと)に交代します。<br>
+      音声: 「<span id="h0">サラ</span>」「<span id="h1">パパ</span>」で+1 / 「マイナス」付きで-1 / 「取り消し」で戻す / 「次のゲーム」で進む</div>
+  </div>
+</section>
+
+<!-- 試合画面 -->
+<section id="play" class="screen">
+  <div class="top">
+    <button class="chip" id="menuBtn">☰ 設定</button>
+    <div class="title" id="title"></div>
+    <button class="chip mic" id="micBtn"><span class="dot"></span><span id="micLabel">音声OFF</span></button>
+    <button class="chip" id="undoBtn">↶ 戻す</button>
+  </div>
+  <div class="board" id="board">
+    <div class="p" data-i="0">
+      <div class="name"><span class="ball">🏓</span><span class="nm"></span></div>
+      <div class="games"></div>
+      <div class="score">0</div>
+      <div class="tip"><button data-d="-1">−</button><span>タップ/上スワイプ +1 ・ 下スワイプ −1</span><button data-d="1">+</button></div>
+    </div>
+    <div class="p" data-i="1">
+      <div class="name"><span class="ball">🏓</span><span class="nm"></span></div>
+      <div class="games"></div>
+      <div class="score">0</div>
+      <div class="tip"><button data-d="-1">−</button><span>タップ/上スワイプ +1 ・ 下スワイプ −1</span><button data-d="1">+</button></div>
+    </div>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="heard" id="heard"></div>
+</section>
+
+<!-- 結果 -->
+<section id="result" class="screen">
+  <div class="card" style="text-align:center">
+    <h1 id="resTitle"></h1>
+    <table id="resTable"></table>
+    <div class="btns" style="display:flex;gap:16px;justify-content:center;margin-top:20px">
+      <button class="big" style="width:auto;padding:18px 40px" id="againBtn">もう一度</button>
+      <button class="big" style="width:auto;padding:18px 40px;background:var(--panel2);color:var(--text)" id="resUndoBtn">↶ 戻す</button>
+      <button class="big" style="width:auto;padding:18px 40px;background:var(--panel2);color:var(--text)" id="newBtn">新しい試合</button>
+    </div>
+  </div>
+</section>
+
+<div class="overlay" id="gameOver"><div class="box">
+  <h2 id="goTitle"></h2><p id="goSub"></p>
+  <div class="btns"><button class="sub" id="goUndo">↶ 戻す</button><button id="goNext">次のゲームへ</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* =========================================================
+   状態
+   ========================================================= */
+const $ = s => document.querySelector(s);
+const SETTINGS_KEY = 'pinpon.settings.v1';
+const settings = Object.assign(
+  {names:['サラ','パパ'], gamesToWin:3, firstServer:0, voice:true},
+  JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
+
+let S = null;          // 試合状態
+let history = [];      // 取り消し用
+
+function newMatch(){
+  return {
+    names: settings.names.slice(),
+    gamesToWin: settings.gamesToWin,
+    first: settings.firstServer,
+    games: [],           // 終了したゲーム [[a,b],...]
+    wins: [0,0],         // 確定済みゲーム数
+    cur: [0,0],
+    pending: null,       // ゲーム終了済みで「次へ」待ちの勝者
+    over: false          // 試合終了
+  };
+}
+const clone = o => JSON.parse(JSON.stringify(o));
+function snapshot(){ history.push(clone(S)); if(history.length>500) history.shift(); }
+
+/* =========================================================
+   ルール
+   ========================================================= */
+function gameWinner(c){
+  const [a,b]=c, m=Math.max(a,b);
+  if(m>=11 && Math.abs(a-b)>=2) return a>b?0:1;
+  return null;
+}
+function server(s=S){
+  const p = s.cur[0]+s.cur[1];
+  const n = p>=20 ? 10+(p-20) : Math.floor(p/2);
+  const firstOfGame = (s.first + s.games.length) % 2;
+  return (firstOfGame + n) % 2;
+}
+function isDeciding(s=S){ return s.wins[0]===s.gamesToWin-1 && s.wins[1]===s.gamesToWin-1; }
+function swapped(s=S){
+  let sw = s.games.length % 2 === 1;
+  if(isDeciding(s) && Math.max(...s.cur)>=5) sw = !sw;
+  return sw;
+}
+function pointFor(i,d){
+  if(S.over || S.pending!==null) return;
+  const nv = S.cur[i]+d;
+  if(nv<0) return;
+  snapshot();
+  S.cur[i]=nv;
+  const w = gameWinner(S.cur);
+  if(w!==null) S.pending = w;
+  render(i, d>0);
+}
+function nextGame(){
+  if(S.pending===null) return;
+  snapshot();
+  S.games.push(S.cur.slice());
+  S.wins[S.pending]++;
+  S.cur=[0,0];
+  S.pending=null;
+  if(S.wins.some(w=>w>=S.gamesToWin)) S.over=true;
+  render();
+}
+function undo(){
+  if(!history.length) return false;
+  S = history.pop();
+  render();
+  return true;
+}
+
+/* =========================================================
+   描画
+   ========================================================= */
+let lastSwap = null;
+const panels = [...document.querySelectorAll('.p')];
+function show(id){ document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('active',e.id===id)); }
+
+function winsView(i){ return S.wins[i] + (S.pending===i?1:0); }
+
+function render(bumpIdx, plus){
+  if(!S) return;
+  if(S.over){ renderResult(); return; }
+  show('play');
+  const sw = swapped();
+  const sv = (S.pending===null) ? server() : -1;
+  panels.forEach(el=>{
+    const i = +el.dataset.i;
+    el.style.order = (sw ? 1-i : i);
+    el.classList.toggle('serving', sv===i);
+    el.querySelector('.nm').textContent = S.names[i];
+    const sc = el.querySelector('.score');
+    sc.textContent = S.cur[i];
+    if(bumpIdx===i && plus){
+      sc.classList.add('bump'); setTimeout(()=>sc.classList.remove('bump'),120);
+      el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    }
+    const g = el.querySelector('.games'); g.innerHTML='';
+    for(let k=0;k<S.gamesToWin;k++){
+      const d=document.createElement('i'); if(k<winsView(i)) d.className='w'; g.appendChild(d);
+    }
+  });
+  if(lastSwap!==null && lastSwap!==sw && S.pending===null && (S.cur[0]+S.cur[1]>0 || S.games.length>0)) toast('🔄 コートチェンジ');
+  lastSwap = sw;
+
+  const total = S.games.length + 1;
+  $('#title').innerHTML = `第<b>${total}</b>ゲーム / ${S.gamesToWin*2-1}ゲーム制` + (isDeciding()?' ・ 最終ゲーム':'');
+
+  // 状態表示
+  let st='';
+  const [a,b]=S.cur;
+  if(S.pending===null){
+    if(a>=10 && a===b) st='デュース';
+    else{
+      for(const i of [0,1]){
+        const x=S.cur[i], y=S.cur[1-i];
+        if(x+1>=11 && x+1-y>=2){
+          const matchPt = S.wins[i]+1>=S.gamesToWin;
+          st = (matchPt?'マッチポイント':'ゲームポイント')+': '+S.names[i];
+        }
+      }
+      if(!st && a>=10 && b>=10) st='アドバンテージ';
+    }
+  }
+  $('#status').textContent = st;
+
+  // ゲーム終了オーバーレイ
+  const go = $('#gameOver');
+  if(S.pending!==null){
+    const w=S.pending, fin = S.wins[w]+1>=S.gamesToWin;
+    $('#goTitle').textContent = fin ? `🏆 ${S.names[w]} の勝ち!` : `${S.names[w]} がゲーム獲得!`;
+    $('#goSub').textContent = `${S.cur[0]} - ${S.cur[1]}(ゲーム ${winsView(0)} - ${winsView(1)})` + (fin?'':' ・ 次はコートチェンジ');
+    $('#goNext').textContent = fin ? '結果を見る' : '次のゲームへ';
+    go.classList.add('show');
+  } else go.classList.remove('show');
+}
+
+function renderResult(){
+  show('result'); $('#gameOver').classList.remove('show');
+  const w = S.wins[0]>S.wins[1]?0:1;
+  $('#resTitle').textContent = `🏆 ${S.names[w]} の勝ち!  ${S.wins[0]} - ${S.wins[1]}`;
+  let h = `<tr><th></th>${S.games.map((_,i)=>`<th>G${i+1}</th>`).join('')}<th>計</th></tr>`;
+  for(const i of [0,1]){
+    h += `<tr><td class="${w===i?'win':''}">${esc(S.names[i])}</td>` +
+      S.games.map(g=>`<td class="${g[i]>g[1-i]?'win':''}">${g[i]}</td>`).join('') +
+      `<td class="${w===i?'win':''}">${S.wins[i]}</td></tr>`;
+  }
+  $('#resTable').innerHTML = h;
+}
+const esc = s => s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+let toastT;
+function toast(msg){
+  const t=$('#toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),1800);
+}
+
+/* =========================================================
+   タップ / スワイプ
+   ========================================================= */
+panels.forEach(el=>{
+  const i=+el.dataset.i;
+  let sx=0, sy=0, id=null;
+  el.addEventListener('pointerdown',e=>{
+    if(e.target.closest('button')) return;
+    id=e.pointerId; sx=e.clientX; sy=e.clientY;
+  });
+  el.addEventListener('pointerup',e=>{
+    if(e.pointerId!==id) return; id=null;
+    const dx=e.clientX-sx, dy=e.clientY-sy;
+    if(Math.abs(dy)>50 && Math.abs(dy)>Math.abs(dx)) pointFor(i, dy<0 ? 1 : -1);
+    else if(Math.abs(dx)<20 && Math.abs(dy)<20) pointFor(i,1);
+  });
+  el.addEventListener('pointercancel',()=>id=null);
+  el.querySelectorAll('.tip button').forEach(b=>b.addEventListener('click',()=>pointFor(i,+b.dataset.d)));
+});
+$('#undoBtn').onclick = ()=>{ if(!undo()) toast('戻せる操作がありません'); };
+$('#goUndo').onclick = $('#resUndoBtn').onclick = ()=>undo();
+$('#goNext').onclick = nextGame;
+$('#menuBtn').onclick = ()=>{ if(confirm('試合を中断して設定に戻りますか?')) { show('setup'); } };
+$('#againBtn').onclick = ()=>startMatch();
+$('#newBtn').onclick = ()=>show('setup');
+
+/* =========================================================
+   設定画面
+   ========================================================= */
+function buildSetup(){
+  $('#n0').value=settings.names[0]; $('#n1').value=settings.names[1];
+  document.querySelectorAll('#segGames button').forEach(b=>b.classList.toggle('on',+b.dataset.v===settings.gamesToWin));
+  const sv=$('#segServer'); sv.innerHTML='';
+  [0,1].forEach(i=>{
+    const b=document.createElement('button'); b.textContent=settings.names[i]; b.dataset.v=i;
+    b.className=settings.firstServer===i?'on':'';
+    b.onclick=()=>{ settings.firstServer=i; buildSetup(); };
+    sv.appendChild(b);
+  });
+  $('#h0').textContent=settings.names[0]; $('#h1').textContent=settings.names[1];
+}
+['n0','n1'].forEach((id,i)=>$('#'+id).addEventListener('input',e=>{
+  settings.names[i]=e.target.value.trim()||(i?'パパ':'サラ');
+  buildSetup2();
+}));
+function buildSetup2(){ // 入力中にフォーカスを失わないよう軽量更新
+  const sv=$('#segServer').children; sv[0].textContent=settings.names[0]; sv[1].textContent=settings.names[1];
+  $('#h0').textContent=settings.names[0]; $('#h1').textContent=settings.names[1];
+}
+document.querySelectorAll('#segGames button').forEach(b=>b.onclick=()=>{settings.gamesToWin=+b.dataset.v;buildSetup();});
+function startMatch(){
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  S=newMatch(); history=[]; lastSwap=null;
+  render();
+  voice.enable(settings.voice);   // ユーザー操作の中で開始(iOS対策)
+  requestWake();
+}
+$('#startBtn').onclick = startMatch;
+
+/* =========================================================
+   音声認識(常時待ち受け)
+   ========================================================= */
+const kana = s => s.replace(/[\u30A1-\u30F6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60))
+                   .replace(/[\s、。,.!?!?ー]/g,'').toLowerCase();
+
+function parseCommand(text){
+  const t = kana(text);
+  if(/とりけし|取り消し|取消|もどす|戻す|もどして|戻して|アンドゥ|あんどぅ|undo/.test(t)) return {type:'undo'};
+  if(/つぎのげ|次のげ|つぎへ|次へ|ねくすと/.test(t)) return {type:'next'};
+  // 選手名
+  let best=null;
+  for(const i of [0,1]){
+    const n = kana(S.names[i]);
+    if(!n) continue;
+    const pos = t.indexOf(n);
+    if(pos>=0 && (best===null || pos<best.pos)) best={i,pos};
+  }
+  if(!best) return null;
+  const minus = /まいなす|マイナス|ひく|引く|げんてん|減点|へらす|減らす|ひとつもどす|-|−/.test(t);
+  return {type:'point', i:best.i, d: minus?-1:1};
+}
+
+function runCommand(c, heard){
+  if(!S || !c) return false;
+  const playing = $('#play').classList.contains('active') || $('#result').classList.contains('active');
+  if(!playing) return false;
+  if(c.type==='undo'){ undo(); setHeard(heard,'↶ 取り消し'); return true; }
+  if(c.type==='next'){ nextGame(); setHeard(heard,'次のゲームへ'); return true; }
+  if(c.type==='point'){
+    if(S.over||S.pending!==null) return false;
+    pointFor(c.i,c.d); setHeard(heard,`${S.names[c.i]} ${c.d>0?'+1':'-1'}`); return true;
+  }
+  return false;
+}
+function setHeard(h,act){ $('#heard').innerHTML = `🎤 「${esc(h)}」 → <b>${esc(act)}</b>`; }
+
+const voice = (()=>{
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec=null, want=false, handledUpTo=0, lastCmdAt=0, failCount=0;
+  const btn=$('#micBtn'), label=$('#micLabel');
+  function ui(state){ // on / off / err
+    btn.classList.toggle('on',state==='on'); btn.classList.toggle('err',state==='err');
+    label.textContent = state==='on'?'音声ON':state==='err'?'マイク不可':'音声OFF';
+  }
+  function create(){
+    rec = new SR();
+    rec.lang='ja-JP'; rec.continuous=true; rec.interimResults=true; rec.maxAlternatives=3;
+    rec.onstart=()=>{ handledUpTo=0; ui('on'); failCount=0; };
+    rec.onresult=e=>{
+      for(let r=e.resultIndex; r<e.results.length; r++){
+        if(r<handledUpTo) continue;
+        const res=e.results[r];
+        let cmd=null, heard='';
+        for(let k=0;k<res.length && !cmd;k++){ heard=res[k].transcript; cmd=parseCommand(heard); }
+        if(cmd){
+          const now=Date.now();
+          if(now-lastCmdAt>600){ if(runCommand(cmd,heard)) lastCmdAt=now; }
+          handledUpTo=r+1;
+        } else if(res.isFinal){
+          if(res[0].transcript.trim()) $('#heard').innerHTML=`🎤 「${esc(res[0].transcript)}」(該当なし)`;
+          handledUpTo=r+1;
+        }
+      }
+    };
+    rec.onerror=e=>{
+      if(e.error==='not-allowed'||e.error==='service-not-allowed'){ want=false; ui('err'); toast('マイクの許可が必要です'); }
+      else if(e.error!=='no-speech'&&e.error!=='aborted') failCount++;
+    };
+    rec.onend=()=>{
+      if(!want) { ui('off'); return; }
+      setTimeout(()=>{ if(want){ try{ rec.start(); }catch(_){ create(); try{rec.start();}catch(__){} } } }, failCount>3?3000:250);
+    };
+  }
+  return {
+    supported: !!SR,
+    enable(on){
+      if(!SR){ ui('err'); if(on) toast('この端末は音声認識に未対応です'); return; }
+      settings.voice=on; localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));
+      want=on;
+      if(on){ if(!rec) create(); try{ rec.start(); }catch(_){} }
+      else { try{ rec&&rec.stop(); }catch(_){} ui('off'); }
+    },
+    toggle(){ this.enable(!want); },
+    get on(){ return want; }
+  };
+})();
+$('#micBtn').onclick=()=>voice.toggle();
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ requestWake(); } });
+
+/* 画面をつけたままにする */
+let wake=null;
+async function requestWake(){ try{ if('wakeLock' in navigator && !wake){ wake=await navigator.wakeLock.request('screen'); wake.addEventListener('release',()=>wake=null);} }catch(_){} }
+
+/* =========================================================
+   起動
+   ========================================================= */
+buildSetup();
+if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+// テスト用に公開
+window.__pinpon = {get S(){return S}, pointFor, nextGame, undo, parseCommand, server, swapped, setNames:(a,b)=>{settings.names=[a,b]}};
+</script>
+</body>
+</html>
